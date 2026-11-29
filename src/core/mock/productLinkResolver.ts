@@ -3,14 +3,15 @@ import productImage from '../../assets/demo-products/photo-book.jpg'
 interface ProductLinkMetadata {
   name?: string
   imageUrl?: string
+  originalPrice?: number
 }
 
 const fixtures: Record<string, ProductLinkMetadata> = {
-  '/full': { name: '2aN 唇釉（測試商品）', imageUrl: productImage },
+  '/full': { name: '2aN 唇釉（測試商品）', imageUrl: productImage, originalPrice: 499 },
   '/name-only': { name: '2aN 腮紅（測試商品）' },
   '/image-only': { imageUrl: productImage },
   '/broken-image': { name: '2aN 眼影（測試商品）', imageUrl: 'data:image/png;base64,YmFk' },
-  '/slow': { name: '2aN 慢速回應（測試商品）', imageUrl: productImage },
+  '/slow': { name: '2aN 慢速回應（測試商品）', imageUrl: productImage, originalPrice: 499 },
 }
 
 function waitForFixture(delay: number, signal: AbortSignal) {

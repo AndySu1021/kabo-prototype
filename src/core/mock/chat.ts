@@ -1,4 +1,4 @@
-import { TRIAL_MAKEUP_GROUP_TITLE } from './groupBuys'
+import { CLOSED_GROUP_TITLE, ORDERED_GROUP_TITLE, TRIAL_MAKEUP_GROUP_TITLE, type BuyerEntry, type GroupBuyStatus } from './groupBuys'
 
 export interface ChatMessage {
   id: string
@@ -13,8 +13,9 @@ export interface ChatRoom {
   id: string          // `${groupBuyId}__${buyerId}`
   groupBuyId: string
   groupBuyTitle: string
-  groupBuyStatus: string
+  groupBuyStatus: GroupBuyStatus
   participationEnded?: 'left' | 'removed'
+  endedSelection?: Pick<BuyerEntry, 'items' | 'confirmedAmount'>
   sellerId: string
   sellerName: string
   buyerId: string
@@ -109,5 +110,31 @@ export const MOCK_CHAT_ROOMS: ChatRoom[] = [
       { id: 'm030', senderId: 'wendy-seller', senderName: 'MY_Wendy', text: '已收到你的選購品項，謝謝加入！手燈需下載官方 app，到時候會再提醒大家。', createdAt: daysAgo(3), read: true },
       { id: 'm031', senderId: 'u002', senderName: '陳小花', text: '好的，收到！期待演唱會！', createdAt: daysAgo(3), read: true },
     ],
+  },
+  {
+    id: 'gb004__u002',
+    groupBuyId: 'gb004',
+    groupBuyTitle: CLOSED_GROUP_TITLE,
+    groupBuyStatus: '已截止',
+    sellerId: 'carat-seller',
+    sellerName: 'Carat_小希',
+    buyerId: 'u002',
+    buyerName: '陳小花',
+    unreadBySeller: 0,
+    unreadByBuyer: 0,
+    messages: [],
+  },
+  {
+    id: 'gb006__u002',
+    groupBuyId: 'gb006',
+    groupBuyTitle: ORDERED_GROUP_TITLE,
+    groupBuyStatus: '已下單',
+    sellerId: 'dive-seller',
+    sellerName: 'Dive_Yujin',
+    buyerId: 'u002',
+    buyerName: '陳小花',
+    unreadBySeller: 0,
+    unreadByBuyer: 0,
+    messages: [],
   },
 ]

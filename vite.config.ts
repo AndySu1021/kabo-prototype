@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const { breakpoint } = JSON.parse(readFileSync(
-  new URL('../kabo-design-system-v1/design-tokens.json', import.meta.url), 'utf8',
+  new URL('../kabo-design-system/design-tokens.json', import.meta.url), 'utf8',
 )) as { breakpoint: Record<string, string> }
 
 export default defineConfig({

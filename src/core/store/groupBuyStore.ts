@@ -55,16 +55,22 @@ function notify(type: NotifType, title: string, body: string, group: GroupBuy, t
 }
 
 function notifyThreshold(previous: GroupBuy, updated: GroupBuy) {
-  if (previous.currentAmount < previous.threshold && updated.currentAmount >= updated.threshold) {
-    notify('group_reached', '拼單已達標！', `「${updated.title}」已達到 ${formatProductPrice(updated.threshold)} 的滿額門檻。`, updated, updated.sellerId)
-  }
+  const wasReached = previous.currentAmount >= previous.threshold
+  const isReached = updated.currentAmount >= updated.threshold
+  if (wasReached === isReached) return
+
+  const recipients = new Set([updated.sellerId, ...updated.buyers.map(({ userId }) => userId)])
+  const type = isReached ? 'group_reached' : 'group_below_threshold'
+  const title = isReached ? '拼單已達標！' : '拼單低於滿額門檻'
+  const change = isReached ? '已達到' : '已低於'
+  const body = `「${updated.title}」${change} ${formatProductPrice(updated.threshold)} 的滿額門檻。`
+  for (const userId of recipients) notify(type, title, body, updated, userId)
 }
 
 interface GroupBuyStore {
   groupBuys: GroupBuy[]
   createGroupBuy: (input: CreateGroupBuyInput, sellerId: string, sellerName: string) => GroupBuy | null
-  updateGroupBuy: (id: string, input: CreateGroupBuyInput) => boolean
-  updateStatus: (id: string, status: GroupBuyStatus, options?: { deadline?: Date; cancelReason?: string }) => boolean
+  updateStatus: (id: string, status: GroupBuyStatus, options?: { cancelReason?: string }) => boolean
   closeExpired: () => void
   joinGroupBuy: (id: string, userId: string, name: string, items: ProductSelection[]) => boolean
   updateBuyerItems: (id: string, userId: string, items: ProductSelection[]) => boolean
@@ -74,7 +80,7 @@ interface GroupBuyStore {
 
 const statusTransitions: Record<GroupBuyStatus, GroupBuyStatus[]> = {
   進行中: ['已截止', '已取消'],
-  已截止: ['進行中', '已下單', '已取消'],
+  已截止: ['已下單', '已取消'],
   已下單: ['已完成', '已取消'],
   已完成: [],
   已取消: [],
@@ -85,20 +91,21 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
     set(({ groupBuys }) => ({ groupBuys: groupBuys.map((entry) => entry.id === group.id ? group : entry) }))
   }
 
-  function setStatus(group: GroupBuy, status: GroupBuyStatus, options?: { deadline?: Date; cancelReason?: string }) {
-    save({ ...group, status, deadline: options?.deadline ?? group.deadline, cancelReason: options?.cancelReason })
+  function setStatus(group: GroupBuy, status: GroupBuyStatus, options?: { cancelReason?: string }) {
+    save({ ...group, status, cancelReason: status === '已取消' ? options?.cancelReason : undefined })
     useChatStore.getState().updateRoomStatus(group.id, status)
     const buyers = new Set(group.buyers.map(({ userId }) => userId))
     if (status === '已截止') buyers.add(group.sellerId)
-    const event = {
-      進行中: 'group_reopened',
+    const events: Record<GroupBuyStatus, NotifType | undefined> = {
+      進行中: undefined,
       已截止: 'group_closed',
-      已下單: undefined,
+      已下單: 'group_ordered',
       已完成: 'group_completed',
       已取消: 'group_cancelled',
-    }[status] as NotifType | undefined
+    }
+    const event = events[status]
     if (!event) return
-    const title = status === '進行中' ? '拼單已重新開啟' : `拼單${status}`
+    const title = `拼單${status}`
     const reason = status === '已取消' && options?.cancelReason ? ` 原因：${options.cancelReason}` : ''
     for (const userId of buyers) notify(event, title, `「${group.title}」${title}。${reason}`, group, userId)
   }
@@ -111,9 +118,10 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
       : !canAct(userId) || !isGroupOpen(group, Date.now())) return false
     const updated = recordChange(group, group.buyers.filter((entry) => entry.userId !== userId), -buyer.confirmedAmount)
     save({ ...updated, exitedUserIds: [...group.exitedUserIds, userId] })
-    if (userId !== group.sellerId) useChatStore.getState().endParticipation(id, userId, removed ? 'removed' : 'left')
+    if (userId !== group.sellerId) useChatStore.getState().endParticipation(id, buyer, removed ? 'removed' : 'left')
     if (removed) notify('buyer_removed', '你被移出拼單', `你已被移出「${group.title}」。`, group, userId)
-    else notify('buyer_left', '買家退出拼單', `${buyer.name} 已退出「${group.title}」。`, group, group.sellerId)
+    else if (userId !== group.sellerId) notify('buyer_left', '買家退出拼單', `${buyer.name} 已退出「${group.title}」。`, group, group.sellerId)
+    notifyThreshold(group, updated)
     return true
   }
 
@@ -132,20 +140,9 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
       return group
     },
 
-    updateGroupBuy: (id, input) => {
-      const group = get().groupBuys.find((entry) => entry.id === id)
-      if (!group || !canAct(group.sellerId, true) || !isGroupOpen(group, Date.now()) || !validateGroupInput(input, group)) return false
-      const updated = { ...group, ...input }
-      save(updated)
-      useChatStore.getState().updateRoomTitle(id, updated.title)
-      notifyThreshold(group, updated)
-      return true
-    },
-
     updateStatus: (id, status, options) => {
       const group = get().groupBuys.find((entry) => entry.id === id)
-      if (!group || !canAct(group.sellerId) || !statusTransitions[group.status].includes(status) ||
-          (status === '進行中' && !(options?.deadline && options.deadline.getTime() > Date.now()))) return false
+      if (!group || !canAct(group.sellerId) || !statusTransitions[group.status].includes(status)) return false
       setStatus(group, status, options)
       return true
     },
@@ -193,7 +190,7 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
       const updated = recordChange(group, group.buyers.map((entry) => entry.userId === userId ? { ...entry, ...details } : entry), details.confirmedAmount - buyer.confirmedAmount)
       if (!Number.isSafeInteger(Math.round(updated.currentAmount * 100))) return false
       save(updated)
-      notify('buyer_items_updated', '買家修改了品項', `${buyer.name} 修改了「${group.title}」的選購品項。`, group, group.sellerId)
+      if (userId !== group.sellerId) notify('buyer_items_updated', '買家修改了品項', `${buyer.name} 修改了「${group.title}」的選購品項。`, group, group.sellerId)
       notifyThreshold(group, updated)
       return true
     },

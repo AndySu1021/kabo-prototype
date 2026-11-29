@@ -41,10 +41,11 @@ export function validateGroupDiscount(discount: GroupBuyDiscount, products: Pick
   if (discountType === 'percentage' && !(discountValue >= 0.1 && discountValue <= 9.9)) return '折數須介於 0.1 至 9.9。'
   if (discountType === 'amount') {
     if (!Number.isFinite(discountValue) || discountValue <= 0) return '折抵金額須大於 0。'
-    if (products.some(({ originalPrice }) => discountValue >= originalPrice)) return '每件折抵金額須低於所有商品的原價。'
+    const { denominator } = decimalRatio(discountValue)
+    if (denominator > 100n) return '折抵金額最多可輸入兩位小數。'
   }
-  if (products.some(({ originalPrice }) => discountedCents(originalPrice, discount) === 0)) {
-    return '這組原價與優惠的折後單價取位為 NT$0，目前無法儲存。請調整原價或優惠。'
+  if (products.some(({ originalPrice }) => discountedCents(originalPrice, discount) < 100)) {
+    return '每件商品折後單價至少須為 NT$1。請調整原價或優惠。'
   }
 }
 

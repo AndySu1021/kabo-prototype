@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { GroupBuy, GroupBuyProduct, ProductSelection } from '../../core/mock/groupBuys'
 import { demoProductImages } from '../../core/mock/demoProductImages'
 import { getGroupProgress, getProjectedGroupAmount } from '../../core/utils/groupBuyPresentation'
@@ -48,7 +48,7 @@ export function ProductList({ groupBuy, focusedProductId, onOpenSource }: {
   )
 }
 
-export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [], previousContribution, unavailableReason, onOpenSource, onDraft, onSave, onCancel }: {
+export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [], previousContribution, unavailableReason, onOpenSource, onDraft, onSave, onCancel, joinReview }: {
   groupBuy: GroupBuy
   focusedProductId?: string
   initialSelection?: ProductSelection[]
@@ -58,11 +58,32 @@ export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [
   onDraft?: () => void
   onSave: (selection: ProductSelection[]) => boolean
   onCancel?: () => void
+  joinReview?: {
+    active: boolean
+    onRequest: (selection: ProductSelection[]) => void
+    onClose: () => void
+  }
 }) {
   const [quantities, setQuantities] = useState(() => Object.fromEntries(initialSelection.map(({ productId, qty }) => [productId, String(qty)])))
   const [error, setError] = useState('')
   const [reviewing, setReviewing] = useState(false)
   const quantityHintId = useId()
+  const actionBar = useRef<HTMLDivElement>(null)
+  const submitButton = useRef<HTMLButtonElement>(null)
+  const joining = !!joinReview
+  useEffect(() => {
+    const bar = actionBar.current
+    const main = bar?.closest('main')
+    if (!bar || !main || !joining) return
+    const observer = new ResizeObserver(() => {
+      main.style.setProperty('--kabo-join-bar-height', `${bar.offsetHeight}px`)
+    })
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      main.style.removeProperty('--kabo-join-bar-height')
+    }
+  }, [joining])
   const online = useOnline()
   const selected = (groupBuy.products ?? [])
     .filter((product) => Object.hasOwn(quantities, product.id))
@@ -85,9 +106,13 @@ export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [
     setError('')
   }
 
+  function selection() {
+    return selected.map(({ product, qty }) => ({ productId: product.id, qty }))
+  }
+
   function save() {
     if (!valid) return
-    if (onSave(selected.map(({ product, qty }) => ({ productId: product.id, qty })))) {
+    if (onSave(selection())) {
       setReviewing(false)
     } else {
       setError('目前無法送出。請確認網路連線、拼單狀態、名額及商品數量。')
@@ -101,7 +126,8 @@ export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [
         if (!valid || unavailableReason) return
         onDraft?.()
         setError('')
-        setReviewing(true)
+        if (joinReview) joinReview.onRequest(selection())
+        else setReviewing(true)
       }}>
         <h2>{onCancel ? '修改選購商品' : '選擇要購買的商品'}</h2>
         <ul className="product-list">
@@ -141,10 +167,10 @@ export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [
             )
           })}
         </ul>
-        <div className="product-picker__summary">
+        <div ref={actionBar} className={joining ? "product-picker__summary product-picker__summary--join" : "product-picker__summary"}>
           <div className="product-picker__estimate" aria-live="polite" aria-atomic="true">
             <div className="product-picker__total">
-              <span>預計商品款</span>
+              <span>{joining && valid ? `已選 ${selected.reduce((sum, { qty }) => sum + qty, 0)} 件 · ` : ''}預計商品款</span>
               <strong>{!valid ? '—' : formatProductPrice(price.payable)}</strong>
             </div>
             {projected && (
@@ -157,13 +183,18 @@ export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [
           {unavailableReason && <p className="inline-notice" role="status">{unavailableReason}</p>}
           <div className="product-picker__buttons">
             {onCancel && <button type="button" className="button button--secondary" onClick={onCancel}>取消</button>}
-            <button type="submit" className="button" disabled={!valid || !!unavailableReason}>{onCancel ? '檢視修改明細' : '檢視參與明細'}</button>
+            <button ref={submitButton} type="submit" className="button" disabled={!valid || !!unavailableReason}>{joining ? '加入拼單' : '檢視修改明細'}</button>
           </div>
         </div>
       </form>
-      {reviewing && valid && <ParticipationReview groupBuy={groupBuy} items={selected}
+      {(joinReview?.active ?? reviewing) && valid && <ParticipationReview groupBuy={groupBuy} items={selected}
         previousContribution={previousContribution} error={error} online={online} unavailableReason={unavailableReason}
-        onCancel={() => setReviewing(false)} onConfirm={save} />}
+        onCancel={() => {
+          if (joinReview) {
+            joinReview.onClose()
+            requestAnimationFrame(() => submitButton.current?.focus())
+          } else setReviewing(false)
+        }} onConfirm={save} />}
     </>
   )
 }

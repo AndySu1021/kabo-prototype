@@ -104,6 +104,9 @@ const concertTowel = { id: 'concert-towel', name: '巡演應援毛巾', original
 const pendant = { id: 'pendant', name: '應援棒造型吊飾', originalPrice: 450 }
 const fanKit = { id: 'fan-kit', name: '會員周邊套組', originalPrice: 890 }
 
+export const CLOSED_GROUP_TITLE = 'SEVENTEEN 小卡套與貼紙｜台北面交'
+export const ORDERED_GROUP_TITLE = 'IVE 小卡套｜演唱會前一起買'
+
 export const TRIAL_MAKEUP_GROUP_TITLE = '2aN × H2H 小卡拼單（試用）'
 
 export const MOCK_GROUP_BUYS: GroupBuy[] = [
@@ -176,8 +179,8 @@ export const MOCK_GROUP_BUYS: GroupBuy[] = [
   }),
   seedGroup({
     id: 'gb004',
-    title: 'SEVENTEEN 小卡套與貼紙｜台北面交',
-    description: '想湊店家的滿額免運，截止後會先確認大家的款式，再決定是否下單。',
+    title: CLOSED_GROUP_TITLE,
+    description: '想湊店家的滿額免運。截止後有買家經協商由發起人移除，目前低於門檻，發起人仍可確認是否下單。',
     merchantName: '粉絲周邊商店',
     products: [keyRing, sticker],
     sellerName: 'Carat_小希',
@@ -190,7 +193,7 @@ export const MOCK_GROUP_BUYS: GroupBuy[] = [
     threshold: 1500,
     deadline: hoursFromNow(-25),
     buyers: [
-      seedBuyer('mock-b4', '楊予安', 49, [[keyRing, 2], [sticker, 1]]),
+      seedBuyer('u002', '陳小花', 49, [[keyRing, 2], [sticker, 1]]),
     ],
     createdAt: hoursFromNow(-96),
   }),
@@ -218,7 +221,7 @@ export const MOCK_GROUP_BUYS: GroupBuy[] = [
   }),
   seedGroup({
     id: 'gb006',
-    title: 'IVE 小卡套｜演唱會前一起買',
+    title: ORDERED_GROUP_TITLE,
     description: '已向店家下單。等出貨後會在聊天室更新面交時間。',
     merchantName: '粉絲周邊商店',
     products: [cardHolder, pouch],
@@ -232,7 +235,7 @@ export const MOCK_GROUP_BUYS: GroupBuy[] = [
     threshold: 1000,
     deadline: hoursFromNow(-48),
     buyers: [
-      seedBuyer('mock-b7', '鄭品妍', 84, [[cardHolder, 2]]),
+      seedBuyer('u002', '陳小花', 84, [[cardHolder, 2]]),
       seedBuyer('mock-b8', '江昀庭', 54, [[pouch, 1]]),
     ],
     createdAt: hoursFromNow(-120),

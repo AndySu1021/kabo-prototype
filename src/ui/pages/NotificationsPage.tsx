@@ -28,7 +28,8 @@ const notificationIcons: Record<NotifType, IconName> = {
   buyer_removed: 'close',
   group_reached: 'check',
   group_closed: 'clock',
-  group_reopened: 'clock',
+  group_below_threshold: 'alert',
+  group_ordered: 'package',
   chat_message: 'chat',
   group_completed: 'check',
   group_cancelled: 'close',
@@ -36,7 +37,7 @@ const notificationIcons: Record<NotifType, IconName> = {
 
 function NotifRow({ notif, onTap }: { notif: Notification; onTap: () => void }) {
   return (
-    <button className="notification-row" type="button" data-unread={!notif.read} onClick={onTap}>
+    <button className="notification-row" type="button" data-type={notif.type} data-unread={!notif.read} onClick={onTap}>
       <span className="notification-row__icon"><Icon name={notificationIcons[notif.type]} size={18} /></span>
       <span className="notification-row__copy">
         <strong>{notif.title}</strong>
@@ -89,7 +90,7 @@ export default function NotificationsPage() {
         {unreadCount > 0 && <button className="text-button" onClick={() => markAllRead(currentUser.id)}>全部標為已讀</button>}
       </header>
       {!currentUser.isLoggedIn ? (
-        <EmptyState icon="bell" title="請先登入" description="登入後即可查看你的通知。"><Link className="button" to="/login">前往登入</Link></EmptyState>
+        <EmptyState icon="bell" title="請先登入" description="登入後即可查看你的通知。"><Link className="button" to="/login" state={{ returnTo: '/notifications' }}>前往登入</Link></EmptyState>
       ) : myNotifs.length === 0 ? (
         <EmptyState icon="bell" title="目前沒有任何通知" />
       ) : (

@@ -24,7 +24,7 @@ for (const [label, selection, discount, expected] of [
   ['單件取位後乘數量', items([99.99, 3]), percentage(7), [299.97, 209.97, 90]],
   ['半分進位', items([10.05, 3]), percentage(5), [30.15, 15.09, 15.06]],
   ['多品項固定折抵', items([850, 2], [1200, 1]), amount(50), [2900, 2750, 150]],
-  ['折抵精度沿用輸入', items([10.05, 3]), amount(5.025), [30.15, 15.09, 15.06]],
+  ['既有折抵金額的估價沿用輸入精度', items([10.05, 3]), amount(5.025), [30.15, 15.09, 15.06]],
 ]) {
   test(label, () => {
     const { contribution, payable, savings } = getParticipationPrice(selection, discount)
@@ -32,13 +32,21 @@ for (const [label, selection, discount, expected] of [
   })
 }
 
-test('固定折抵嚴格小於所有商品原價', () => {
-  assert.match(validateGroupDiscount(amount(50), [100, 50, 30].map(product)), /低於所有/)
-  assert.equal(validateGroupDiscount(amount(29.99), [100, 50, 30].map(product)), undefined)
+test('固定折抵後每項商品的單價至少為 NT$1', () => {
+  assert.equal(validateGroupDiscount(amount(99), [product(100)]), undefined)
+  assert.match(validateGroupDiscount(amount(100), [product(100)]), /NT\$1/)
+  assert.match(validateGroupDiscount(amount(29.01), [100, 50, 30].map(product)), /NT\$1/)
+  assert.equal(validateGroupDiscount(amount(29), [100, 50, 30].map(product)), undefined)
 })
 
-test('折後為零交由產品決策', () => {
-  assert.match(validateGroupDiscount(percentage(0.1), [product(0.01)]), /NT\$0/)
+test('折數優惠以取位後的單價驗證 NT$1 下限', () => {
+  assert.match(validateGroupDiscount(percentage(5), [product(1.98)]), /NT\$1/)
+  assert.equal(validateGroupDiscount(percentage(5), [product(1.99)]), undefined)
+})
+
+test('新發布的固定折抵最多兩位小數', () => {
+  assert.match(validateGroupDiscount(amount(5.025), [product(10.05)]), /兩位小數/)
+  assert.equal(validateGroupDiscount(amount(5.02), [product(10.05)]), undefined)
 })
 
 test('優惠與滿額無關，進度使用原價並保留超標金額', () => {

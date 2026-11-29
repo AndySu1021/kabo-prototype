@@ -60,7 +60,7 @@ export default function OtpPage() {
           <p style={{ fontSize: 14, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>
             驗證碼已寄送至 <strong style={{ color: 'var(--kabo-color-text-primary)' }}>{email}</strong>
           </p>
-          <p style={{ fontSize: 12, color: 'var(--kabo-color-brand-accent)', margin: '8px 0 0' }}>（此為 prototype：輸入任意 6 位數即可通過）</p>
+          <p style={{ fontSize: 12, color: 'var(--kabo-color-text-secondary)', margin: '8px 0 0' }}>（此為 prototype：輸入任意 6 位數即可通過）</p>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>

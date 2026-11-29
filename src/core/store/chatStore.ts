@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useGlobalStore } from './globalStore'
 import { useNotificationStore } from './notificationStore'
+import type { BuyerEntry, GroupBuyStatus } from '../mock/groupBuys'
 import { type ChatMessage, type ChatRoom, MOCK_CHAT_ROOMS } from '../mock/chat'
 
 interface ChatStore {
@@ -8,15 +9,14 @@ interface ChatStore {
   createRoom: (params: {
     groupBuyId: string
     groupBuyTitle: string
-    groupBuyStatus: string
+    groupBuyStatus: GroupBuyStatus
     sellerId: string
     sellerName: string
     buyerId: string
     buyerName: string
   }) => void
-  updateRoomStatus: (groupBuyId: string, status: string) => void
-  updateRoomTitle: (groupBuyId: string, title: string) => void
-  endParticipation: (groupBuyId: string, buyerId: string, reason: NonNullable<ChatRoom['participationEnded']>) => void
+  updateRoomStatus: (groupBuyId: string, status: GroupBuyStatus) => void
+  endParticipation: (groupBuyId: string, buyer: BuyerEntry, reason: NonNullable<ChatRoom['participationEnded']>) => void
   sendMessage: (roomId: string, senderId: string, senderName: string, text: string) => boolean
   markRead: (roomId: string, side: 'seller' | 'buyer') => void
 }
@@ -50,13 +50,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }))
   },
 
-  updateRoomTitle: (groupBuyId, title) => set(({ rooms }) => ({
-    rooms: rooms.map((room) => room.groupBuyId === groupBuyId ? { ...room, groupBuyTitle: title } : room),
-  })),
-
-  endParticipation: (groupBuyId, buyerId, reason) => set(({ rooms }) => ({
-    rooms: rooms.map((room) => room.groupBuyId === groupBuyId && room.buyerId === buyerId
-      ? { ...room, participationEnded: reason } : room),
+  endParticipation: (groupBuyId, buyer, reason) => set(({ rooms }) => ({
+    rooms: rooms.map((room) => room.groupBuyId === groupBuyId && room.buyerId === buyer.userId
+      ? { ...room, participationEnded: reason, endedSelection: { items: buyer.items, confirmedAmount: buyer.confirmedAmount } } : room),
   })),
 
   sendMessage: (roomId, senderId, senderName, text) => {

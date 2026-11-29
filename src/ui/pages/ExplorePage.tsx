@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type FocusEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react'
+import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import { useGroupBuyStore } from '../../core/store/groupBuyStore'
 import { useGlobalStore } from '../../core/store/globalStore'
-import { CATEGORY_OPTIONS, type GroupBuy, type GroupBuyCategory, type GroupBuyStatus } from '../../core/mock/groupBuys'
-import { getGoalName } from '../../core/utils/groupBuyPresentation'
+import { CATEGORY_OPTIONS, type GroupBuy, type GroupBuyCategory } from '../../core/mock/groupBuys'
 import GroupBuyCard from '../components/GroupBuyCard'
 import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
@@ -13,7 +12,25 @@ const PAGE_SIZE = 5
 
 type FilterTab = '全部' | '進行中' | '已截止' | '已下單' | '已完成'
 const FILTER_TABS: FilterTab[] = ['全部', '進行中', '已截止', '已下單', '已完成']
-const ACTIVE_STATUSES: GroupBuyStatus[] = ['進行中', '已截止', '已下單', '已完成']
+const sortLabels = {
+  'upcoming-deadline': '即將截止',
+  'closest-to-goal': '最接近達標',
+  newest: '最新發布',
+}
+type SortKey = keyof typeof sortLabels
+type BrowseState = {
+  filterTab: FilterTab
+  categories: GroupBuyCategory[]
+  sortKey: SortKey
+  page: number
+  scrollTop: number
+}
+const browseHistory = new Map<string, BrowseState>()
+
+function progressRank(group: GroupBuy) {
+  if (group.status !== '進行中') return 2
+  return group.currentAmount >= group.threshold ? 1 : 0
+}
 
 function revealFocusedFilter(event: FocusEvent<HTMLDivElement>) {
   if (event.target.matches('.filter-button:focus-visible')) {
@@ -25,13 +42,41 @@ export default function ExplorePage() {
   const allGroupBuys = useGroupBuyStore((s) => s.groupBuys)
   const { currentUser } = useGlobalStore()
   const location = useLocation()
-  const [filterTab, setFilterTab] = useState<FilterTab>('進行中')
-  const [selectedCategories, setSelectedCategories] = useState<GroupBuyCategory[]>([])
-  const [giftOnly, setGiftOnly] = useState(false)
-  const [page, setPage] = useState(1)
+  const navigationType = useNavigationType()
+  const [restored] = useState(() => navigationType === 'POP' ? browseHistory.get(location.key) : undefined)
+  const [filterTab, setFilterTab] = useState<FilterTab>(restored?.filterTab ?? '進行中')
+  const [selectedCategories, setSelectedCategories] = useState<GroupBuyCategory[]>(restored?.categories ?? [])
+  const [sortKey, setSortKey] = useState<SortKey>(restored?.sortKey ?? 'upcoming-deadline')
+  const [page, setPage] = useState(restored?.page ?? 1)
   const [dismissedPrompt, setDismissedPrompt] = useState<string>()
   const showPhonePrompt = location.state?.showPhonePrompt && dismissedPrompt !== location.key
   const loaderRef = useRef<HTMLDivElement>(null)
+  const exploreRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const main = exploreRef.current?.closest('main')
+    if (!main || !restored) return
+    const frame = requestAnimationFrame(() => { main.scrollTop = restored.scrollTop })
+    return () => cancelAnimationFrame(frame)
+  }, [restored])
+
+  useEffect(() => {
+    const main = exploreRef.current?.closest('main')
+    if (!main) return
+    const key = location.key
+    const savePosition = () => {
+      browseHistory.set(key, { filterTab, categories: selectedCategories, sortKey, page, scrollTop: main.scrollTop })
+    }
+    savePosition()
+    const oldest = browseHistory.keys().next().value
+    if (browseHistory.size > 30 && oldest !== undefined) browseHistory.delete(oldest)
+    main.addEventListener('scroll', savePosition, { passive: true })
+    main.addEventListener('click', savePosition, true)
+    return () => {
+      main.removeEventListener('scroll', savePosition)
+      main.removeEventListener('click', savePosition, true)
+    }
+  }, [location.key, filterTab, selectedCategories, sortKey, page])
 
   const completedCount = allGroupBuys.filter((g) => g.status === '已完成').length
 
@@ -45,27 +90,25 @@ export default function ExplorePage() {
   function clearAllFilters() {
     setFilterTab('進行中')
     setSelectedCategories([])
-    setGiftOnly(false)
     setPage(1)
   }
 
   const filtered: GroupBuy[] = (() => {
     let list = allGroupBuys.filter((g) => g.status !== '已取消')
 
-    if (filterTab !== '全部') {
-      list = list.filter((g) => g.status === filterTab)
-    } else {
-      list = list.filter((g) => (ACTIVE_STATUSES as string[]).includes(g.status))
-    }
-
-    // Category filter: OR logic
+    if (filterTab !== '全部') list = list.filter((g) => g.status === filterTab)
     if (selectedCategories.length > 0) {
       list = list.filter((g) => g.category.some((c) => selectedCategories.includes(c)))
     }
 
-    if (giftOnly) list = list.filter((g) => g.status === '進行中' && getGoalName(g))
-
-    return list.slice().sort((a, b) => a.deadline.getTime() - b.deadline.getTime())
+    return list.sort((a, b) => {
+      if (sortKey === 'newest') return b.createdAt.getTime() - a.createdAt.getTime()
+      if (sortKey === 'closest-to-goal') {
+        return progressRank(a) - progressRank(b) ||
+          b.currentAmount / b.threshold - a.currentAmount / a.threshold
+      }
+      return a.deadline.getTime() - b.deadline.getTime()
+    })
   })()
 
   const visible = filtered.slice(0, page * PAGE_SIZE)
@@ -85,17 +128,17 @@ export default function ExplorePage() {
       observer.disconnect()
       clearTimeout(timer)
     }
-  }, [page, filterTab, selectedCategories, giftOnly, hasMore])
+  }, [page, filterTab, selectedCategories, sortKey, hasMore])
 
   function handleFilterTab(tab: FilterTab) {
     setFilterTab(tab)
     setPage(1)
   }
 
-  const hasActiveFilters = selectedCategories.length > 0 || filterTab !== '進行中' || giftOnly
+  const hasActiveFilters = selectedCategories.length > 0 || filterTab !== '進行中'
 
   return (
-    <div className="explore">
+    <div className="explore" ref={exploreRef}>
       {showPhonePrompt && currentUser.isLoggedIn && !currentUser.phoneVerified && (
         <div className="soft-prompt">
           <div>
@@ -108,8 +151,8 @@ export default function ExplorePage() {
 
       <section className="explore-hero" aria-labelledby="explore-title">
         <div className="explore-hero__copy">
-          <h1 id="explore-title">找到想買的 K-pop 商品</h1>
-          <p>比較粉絲發起的拼單與優惠，一起湊滿電商活動門檻。</p>
+          <h1 id="explore-title">一起買，更划算</h1>
+          <p>找到想買的 K-pop 商品，和其他粉絲一起湊單。</p>
         </div>
         <Link to="/search" className="button button--secondary explore-hero__search"><Icon name="search" size={18} />搜尋商品</Link>
       </section>
@@ -142,7 +185,12 @@ export default function ExplorePage() {
             </div>
           </div>
           <div className="explore-filters__extras">
-            <button className="filter-button" aria-pressed={giftOnly} onClick={() => { setGiftOnly(!giftOnly); setPage(1) }}>有滿額禮</button>
+            <div className="explore-sort">
+              <label htmlFor="explore-sort">排序</label>
+              <select id="explore-sort" className="control" value={sortKey} onChange={(event) => { setSortKey(event.target.value as SortKey); setPage(1) }}>
+                {Object.entries(sortLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </div>
             {hasActiveFilters && visible.length > 0 && (
               <button className="text-button" onClick={clearAllFilters}>清除所有篩選</button>
             )}

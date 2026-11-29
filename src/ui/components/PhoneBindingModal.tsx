@@ -81,7 +81,7 @@ export default function PhoneBindingModal({ onClose, onSuccess }: Props) {
               autoFocus
             />
             <FieldError id="binding-phone-error">{phoneError}</FieldError>
-            <p style={{ fontSize: 11, color: 'var(--kabo-color-brand-accent)', margin: 0 }}>（此為 prototype：輸入任意 09 開頭的手機號碼即可）</p>
+            <p style={{ fontSize: 11, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>（此為 prototype：輸入任意 09 開頭的手機號碼即可）</p>
           </div>
           <button type="submit" className="button" disabled={!online}>
             送出驗證碼
@@ -92,7 +92,7 @@ export default function PhoneBindingModal({ onClose, onSuccess }: Props) {
           <p style={{ fontSize: 14, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>
             驗證碼已傳送至 <strong style={{ color: 'var(--kabo-color-text-primary)' }}>{phone}</strong>
           </p>
-          <p style={{ fontSize: 11, color: 'var(--kabo-color-brand-accent)', margin: 0 }}>（此為 prototype：輸入任意 6 位數即可通過）</p>
+          <p style={{ fontSize: 11, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>（此為 prototype：輸入任意 6 位數即可通過）</p>
           <div className="otp-grid" role="group" aria-label="手機驗證碼" aria-describedby={otpError ? 'binding-otp-error' : undefined}>
             {digits.map((d, i) => (
               <input

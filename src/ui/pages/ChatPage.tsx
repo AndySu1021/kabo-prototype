@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getReadOnlyReason, useChatStore } from '../../core/store/chatStore'
+import { useGroupBuyStore } from '../../core/store/groupBuyStore'
 import { useGlobalStore } from '../../core/store/globalStore'
 import type { ChatRoom } from '../../core/mock/chat'
-import type { GroupBuyStatus as Status } from '../../core/mock/groupBuys'
+import { demoProductImages } from '../../core/mock/demoProductImages'
+import { formatProductPrice } from '../../core/utils/productPrice'
+import CatalogMedia from '../components/CatalogMedia'
 import GroupBuyStatus from '../components/GroupBuyStatus'
 import EmptyState from '../components/EmptyState'
 import { LoadingState } from '../components/Feedback'
@@ -78,7 +81,7 @@ function Sidebar({ rooms, currentRoomId, userId, onSelect }: {
         return (
           <section key={groupId} className="chat-room-group">
             <h2 className="chat-group-title">{first.groupBuyTitle}</h2>
-            <GroupBuyStatus status={first.groupBuyStatus as Status} />
+            <GroupBuyStatus status={first.groupBuyStatus} />
             {totalUnread > 0 && <span className="count-pill">{totalUnread} 則未讀</span>}
             {groupRooms.map((room) => {
               const unread = unreadCount(room, userId)
@@ -155,18 +158,37 @@ function ChatRoom({ room, userId, userName, isSeller, draft, onDraft, onBack }: 
   }
 
   const otherName = isSeller ? room.buyerName : room.sellerName
+  const group = useGroupBuyStore((state) => state.groupBuys.find(({ id }) => id === room.groupBuyId))
+  const selection = group?.buyers.find(({ userId }) => userId === room.buyerId) ?? room.endedSelection
+  const products = group?.products ?? []
+  const productImage = products.find(({ imageUrl }) => imageUrl)?.imageUrl
+  const demoImage = products.map(({ id }) => demoProductImages[`${room.groupBuyId}:${id}`]).find(Boolean)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className="chat-thread">
       {/* Room header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid var(--kabo-color-border-subtle)', flexShrink: 0, background: 'var(--kabo-color-bg-surface)' }}>
         <button onClick={onBack} className="icon-button chat-back" aria-label="返回聊天列表"><Icon name="arrowLeft" /></button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 ref={titleRef} tabIndex={-1} className="chat-room-title">{otherName}</h2>
-          <p style={{ fontSize: 11, color: 'var(--kabo-color-brand-accent)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{room.groupBuyTitle}</p>
+
         </div>
-        <GroupBuyStatus status={room.groupBuyStatus as Status} />
+        <GroupBuyStatus status={room.groupBuyStatus} />
       </div>
+
+      <section aria-label="聊天拼單摘要" className="chat-group-summary">
+        <CatalogMedia compact src={productImage} demo={demoImage} preferred={group?.goalImageUrl} />
+        <div>
+          <Link className="text-button" to={`/group-buy/${encodeURIComponent(room.groupBuyId)}`}>{room.groupBuyTitle}</Link>
+          {selection ? <>
+            <p className="detail-small">{room.participationEnded ? '原選購' : '對應選購'} · {selection.items.reduce((sum, item) => sum + item.qty, 0)} 件 · 原價小計 {formatProductPrice(selection.confirmedAmount)}</p>
+            {selection.items.length > 0 && <details>
+              <summary>查看選購品項</summary>
+              <ul>{selection.items.map((item) => <li key={item.productId ?? item.name}>{item.name} × {item.qty}</li>)}</ul>
+            </details>}
+          </> : <p className="detail-small">目前無法查看這筆選購明細。</p>}
+        </div>
+      </section>
 
       {/* Messages */}
       <div ref={messagesRef} role="log" aria-label="聊天訊息" style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -265,7 +287,7 @@ export default function ChatPage() {
       <div className="workspace-page chat-guest">
         <header className="workspace-heading"><h1 className="page-title">聊天室</h1></header>
         <EmptyState icon="chat" title="請先登入" description="登入後即可查看你的聊天記錄。">
-          <Link className="button" to="/login">前往登入</Link>
+          <Link className="button" to="/login" state={{ returnTo: '/chat' + (activeRoomId ? '?' + new URLSearchParams({ room: activeRoomId }) : '') }}>前往登入</Link>
         </EmptyState>
       </div>
     )

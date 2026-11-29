@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useGroupBuyStore } from '../../core/store/groupBuyStore'
+import { useChatStore } from '../../core/store/chatStore'
 import { useGlobalStore } from '../../core/store/globalStore'
 import type { GroupBuyStatus as Status } from '../../core/mock/groupBuys'
+import { formatProductPrice, getParticipationPrice } from '../../core/utils/productPrice'
 import { BUYER_LIMIT, countsTowardLimit, SELLER_LIMIT } from '../../core/utils/groupBuyRules'
 import EmptyState from '../components/EmptyState'
 import GroupBuyCard from '../components/GroupBuyCard'
@@ -16,6 +18,7 @@ const statuses: Status[] = ['進行中', '已截止', '已下單', '已完成', 
 export default function MyGroupBuysPage() {
   const currentUser = useGlobalStore((s) => s.currentUser)
   const groupBuys = useGroupBuyStore((s) => s.groupBuys)
+  const rooms = useChatStore((s) => s.rooms)
   const [tab, setTab] = useState<Tab>('selling')
 
   if (!currentUser.isLoggedIn) {
@@ -23,7 +26,7 @@ export default function MyGroupBuysPage() {
       <div className="workspace-page">
         <header className="workspace-heading"><h1 className="page-title">我的拼單</h1></header>
         <EmptyState icon="lock" title="請先登入" description="登入後即可查看和管理你的拼單。">
-          <Link className="button" to="/login">前往登入</Link>
+          <Link className="button" to="/login" state={{ returnTo: '/my-group-buys' }}>前往登入</Link>
         </EmptyState>
       </div>
     )
@@ -60,7 +63,35 @@ export default function MyGroupBuysPage() {
         return (
           <section key={status} className="my-groups__section">
             <h2><GroupBuyStatus status={status} /><span>{groups.length} 筆</span></h2>
-            <div className="group-grid">{groups.map((group) => <GroupBuyCard key={group.id} groupBuy={group} />)}</div>
+            <div className="group-grid">{groups.map((group) => {
+              const detail = `/group-buy/${group.id}`
+              const purchase = group.buyers.find((buyer) => buyer.userId === currentUser.id)
+              const room = rooms.find((entry) => entry.groupBuyId === group.id && entry.buyerId === currentUser.id)
+              const unread = rooms.filter((entry) => entry.groupBuyId === group.id && entry.sellerId === currentUser.id)
+                .reduce((sum, entry) => sum + entry.unreadBySeller, 0)
+              const items = purchase?.items.flatMap(({ productId, name, originalPrice, qty }) =>
+                originalPrice === undefined ? [] : [{ product: { id: productId ?? name, name, originalPrice }, qty }])
+              const estimate = items?.length && items.length === purchase?.items.length
+                ? formatProductPrice(getParticipationPrice(items, group).payable)
+                : undefined
+
+              return <GroupBuyCard key={group.id} groupBuy={group} footer={tab === 'selling' ? (
+                <div className="group-card__workspace">
+                  <span>有效參與 {group.buyers.length} 人</span>
+                  {unread > 0 && <span>{unread} 則未讀訊息</span>}
+                  <Link className="text-button" to={detail + '?view=management'}>管理拼單</Link>
+                </div>
+              ) : purchase && (
+                <div className="group-card__workspace">
+                  <span>已選 {purchase.items.reduce((sum, { qty }) => sum + qty, 0)} 件</span>
+                  {estimate && <span>預計商品款 {estimate}</span>}
+                  <div className="detail-controls">
+                    <Link className="text-button" to={detail + '?view=participation'}>查看參與明細</Link>
+                    {room && <Link className="text-button" to={'/chat?' + new URLSearchParams({ room: room.id })}>聯繫發起人</Link>}
+                  </div>
+                </div>
+              )} />
+            })}</div>
           </section>
         )
       }) : (

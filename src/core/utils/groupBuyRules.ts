@@ -44,7 +44,7 @@ export function validateGroupInput(input: GroupBuyDiscount & {
   gift: string
   link?: string
   note?: string
-}, existing?: GroupBuy) {
+}) {
   if (!input.title.trim() || input.title.trim().length > 50 ||
       !input.goal?.trim() || input.goal.trim().length > 100 ||
       (input.goalImageUrl && !validImageUrl(input.goalImageUrl)) ||
@@ -57,18 +57,12 @@ export function validateGroupInput(input: GroupBuyDiscount & {
       new Set(input.category).size !== input.category.length ||
       input.category.some((category) => !CATEGORY_OPTIONS.includes(category))) return false
 
-  if (!input.products?.length && (!existing || existing.products)) return false
-  const products = input.products ?? []
+  const products = input.products
+  if (!products?.length) return false
   if (new Set(products.map(({ id }) => id)).size !== products.length || products.some((product) =>
     !product.name.trim() || product.name.trim().length > 50 || !validOriginalPrice(String(product.originalPrice)) ||
     (product.sourceUrl && !isWebUrl(product.sourceUrl)) ||
     (product.imageUrl && !validImageUrl(product.imageUrl))
   )) return false
-  if (validateGroupDiscount(input, products)) return false
-
-  if (!existing) return true
-  if (input.threshold < existing.threshold && input.threshold < existing.currentAmount) return false
-  const locked = new Set(existing.buyers.flatMap(({ items }) => items.map(({ productId }) => productId)))
-  return (existing.products ?? []).every((product) => !locked.has(product.id) ||
-    products.some((next) => next.id === product.id && next.name === product.name && next.originalPrice === product.originalPrice))
+  return !validateGroupDiscount(input, products)
 }

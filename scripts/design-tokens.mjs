@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-const json = new URL('../../kabo-design-system-v1/design-tokens.json', import.meta.url)
+const json = new URL('../../kabo-design-system/design-tokens.json', import.meta.url)
 const output = new URL('design-tokens.css', json)
 const tokens = JSON.parse(await readFile(json, 'utf8'))
 

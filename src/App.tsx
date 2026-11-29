@@ -7,6 +7,7 @@ import ExplorePage from './ui/pages/ExplorePage'
 import FavoritesPage from './ui/pages/FavoritesPage'
 import MyGroupBuysPage from './ui/pages/MyGroupBuysPage'
 import NotificationsPage from './ui/pages/NotificationsPage'
+import OrganizerPublicPage from './ui/pages/OrganizerPublicPage'
 import ProfilePage from './ui/pages/ProfilePage'
 import LoginPage from './ui/pages/auth/LoginPage'
 import RegisterPage from './ui/pages/auth/RegisterPage'
@@ -64,7 +65,7 @@ function AppShell() {
         event.preventDefault()
         mainRef.current?.focus()
       }}>跳至主要內容</a>
-      {!isAuth && <Navbar />}
+      {!isAuth && <Navbar notificationCount={unreadCount} />}
       {!isAuth && <BottomTabBar notificationCount={unreadCount} />}
       <main
         id="main-content"
@@ -110,6 +111,7 @@ const router = createHashRouter([{
     { path: "/chat", element: <ChatPage /> },
     { path: "/notifications", element: <NotificationsPage /> },
     { path: "/profile", element: <ProfilePage /> },
+    { path: "/organizer/:id", element: <OrganizerPublicPage /> },
     { path: "/login", element: <LoginPage /> },
     { path: "/register", element: <RegisterPage /> },
     { path: "/otp", element: <OtpPage /> },
@@ -118,7 +120,6 @@ const router = createHashRouter([{
     { path: "/reset-password", element: <ResetPasswordPage /> },
     { path: "/group-buy/:id", element: <GroupBuyDetailPage /> },
     { path: "/create-group-buy", element: <GroupBuyFormPage /> },
-    { path: "/edit-group-buy/:id", element: <GroupBuyFormPage /> },
     { path: "/search", element: <SearchPage /> },
     { path: "/favorites", element: <FavoritesPage /> },
     { path: "/terms", element: <TermsPage /> },

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { GroupBuy } from '../../core/mock/groupBuys'
 import { demoProductImages } from '../../core/mock/demoProductImages'
@@ -13,9 +14,11 @@ import OrganizerInfo from './OrganizerInfo'
 
 interface Props {
   groupBuy: GroupBuy
+  organizerLink?: boolean
+  footer?: ReactNode
 }
 
-export default function GroupBuyCard({ groupBuy: g }: Props) {
+export default function GroupBuyCard({ groupBuy: g, organizerLink, footer }: Props) {
   const products = g.products ?? []
   const imageUrl = products.find((product) => product.imageUrl)?.imageUrl
   const demo = products.map((product) => demoProductImages[`${g.id}:${product.id}`]).find(Boolean)
@@ -40,11 +43,12 @@ export default function GroupBuyCard({ groupBuy: g }: Props) {
           <Link to={`/group-buy/${g.id}`}>{g.title}</Link>
         </h3>
         {status === '已下單' && <p className="group-card__status-note">{orderedStatusNote}</p>}
-        {goal && <p className="group-card__goal"><Icon name="gift" size={17} /><span>滿額禮 · {goal}</span></p>}
+
         <DiscountBadge discount={g} archived={!g.products?.length} />
         {products.length > 0 && (
           <p className="group-card__products">可選 {products.length} 項 · {products.slice(0, 2).map(({ name }) => name).join('、')}</p>
         )}
+        {!!g.gift.trim() && <p className="group-card__gift"><Icon name="gift" size={16} /><span>發起人贈品 · {g.gift}</span></p>}
         <div className="group-card__progress">
           <GroupBuyProgress amount={g.currentAmount} target={g.threshold} labelled={!!goal} />
           <div className="group-card__activity">
@@ -54,7 +58,8 @@ export default function GroupBuyCard({ groupBuy: g }: Props) {
             )}
           </div>
         </div>
-        <OrganizerInfo groupBuy={g} />
+        <OrganizerInfo groupBuy={g} link={organizerLink} />
+        {footer}
       </div>
     </article>
   )
