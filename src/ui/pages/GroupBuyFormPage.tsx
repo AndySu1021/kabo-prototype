@@ -334,7 +334,7 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
     if (!values.products.length) e.products = '請至少新增一項商品。'
     for (const product of values.products) {
       if (!product.name.trim() || product.name.trim().length > 50) e[productField(product.id, 'name')] = '請填寫 1 至 50 字的品名。'
-      if (!validOriginalPrice(product.originalPrice)) e[productField(product.id, 'originalPrice')] = '原價須大於 0，且最多兩位小數。'
+      if (!validOriginalPrice(product.originalPrice)) e[productField(product.id, 'originalPrice')] = '原價須為正整數（整元 NTD）。'
       if (product.sourceUrl.trim() && !isWebUrl(product.sourceUrl.trim())) e[productField(product.id, 'sourceUrl')] = '請輸入有效的 HTTP 或 HTTPS 商品網址。'
     }
 
@@ -345,7 +345,7 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
     else if (values.goal.trim().length > 100) e.goal = '滿額禮不可超過 100 字'
 
     if (!values.threshold) e.threshold = '請填寫滿額門檻'
-    else if (Number(values.threshold) <= 0 || !Number.isSafeInteger(Math.round(Number(values.threshold) * 100))) e.threshold = '請輸入有效且大於 0 的門檻金額。'
+    else if (Number(values.threshold) <= 0 || !Number.isInteger(Number(values.threshold)) || !Number.isSafeInteger(Number(values.threshold))) e.threshold = '請輸入大於 0 的整數門檻金額（整元 NTD）。'
 
     if (values.gift.trim().length > 200) e.gift = '贈品說明不可超過 200 字'
 

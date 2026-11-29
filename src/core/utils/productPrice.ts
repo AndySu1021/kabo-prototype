@@ -1,6 +1,6 @@
 import type { GroupBuy, GroupBuyProduct } from '../mock/groupBuys'
 
-const priceFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
+const priceFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 })
 
 export function formatProductPrice(amount: number): string {
   return `NT$${priceFormat.format(amount)}`
@@ -36,13 +36,30 @@ function discountedCents(originalPrice: number, { discountType, discountValue }:
   return Number((2n * amount + scale) / (2n * scale))
 }
 
+function lineDiscountedCents(originalPrice: number, qty: number, discount: GroupBuyDiscount) {
+  const { discountType, discountValue } = discount
+  const totalCents = BigInt(priceToCents(originalPrice)) * BigInt(qty)
+  const { numerator, denominator } = decimalRatio(discountValue)
+  if (discountType === 'percentage') {
+    // discountValue in 折 (e.g. 9.2 means pay 92%), so scale = denominator * 10
+    const scale = denominator * 10n
+    // totalCents * numerator / scale = payable fractional cents
+    // Round to nearest 100 cents (whole NTD): (fractional_cents + 50) / 100 * 100
+    const fractionalCents = totalCents * numerator
+    const roundedNtd = (fractionalCents + scale * 50n) / (scale * 100n)
+    return Number(roundedNtd * 100n)
+  }
+  // Fixed integer-NTD deduction per unit (denominator === 1n enforced by validateGroupDiscount)
+  return Number(totalCents - numerator * 100n * BigInt(qty))
+}
+
 export function validateGroupDiscount(discount: GroupBuyDiscount, products: Pick<GroupBuyProduct, 'originalPrice'>[]) {
   const { discountType, discountValue } = discount
   if (discountType === 'percentage' && !(discountValue >= 0.1 && discountValue <= 9.9)) return '折數須介於 0.1 至 9.9。'
   if (discountType === 'amount') {
     if (!Number.isFinite(discountValue) || discountValue <= 0) return '折抵金額須大於 0。'
     const { denominator } = decimalRatio(discountValue)
-    if (denominator > 100n) return '折抵金額最多可輸入兩位小數。'
+    if (denominator > 1n) return '折抵金額須為整數（整元 NTD）。'
   }
   if (products.some(({ originalPrice }) => discountedCents(originalPrice, discount) < 100)) {
     return '每件商品折後單價至少須為 NT$1。請調整原價或優惠。'
@@ -59,7 +76,7 @@ export function getParticipationPrice(items: { product: GroupBuyProduct; qty: nu
   let payableCents = 0
   for (const { product, qty } of items) {
     originalCents += priceToCents(product.originalPrice) * qty
-    payableCents += discountedCents(product.originalPrice, discount) * qty
+    payableCents += lineDiscountedCents(product.originalPrice, qty, discount)
   }
   return {
     contribution: originalCents / 100,

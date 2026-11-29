@@ -1,5 +1,7 @@
 import { CLOSED_GROUP_TITLE, ORDERED_GROUP_TITLE, TRIAL_MAKEUP_GROUP_TITLE } from './groupBuys'
 
+const EXO_GROUP_TITLE = 'EXO 小卡補包｜店家缺貨'
+
 export type NotifType =
   | 'buyer_joined'        // 新買家加入（賣家收）
   | 'buyer_items_updated' // 買家修改品項（賣家收）
@@ -12,6 +14,7 @@ export type NotifType =
   | 'group_closed'        // 拼單已截止（買家/賣家收）
   | 'group_completed'     // 拼單已完成（買家收）
   | 'group_cancelled'     // 拼單已取消（買家收）
+  | 'group_reopened'      // 拼單重新開啟（有效買家收）
 
 export interface Notification {
   id: string
@@ -42,7 +45,7 @@ export const MOCK_NOTIFICATIONS: Notification[] = [
     linkTo: '/group-buy/gb001', read: false, createdAt: hoursAgo(3),
   },
   {
-    id: 'n003', type: 'group_below_threshold', targetUserId: 'u002',
+    id: 'n003', type: 'group_below_threshold', targetUserId: 'carat-seller',
     title: '拼單低於滿額門檻',
     body: `「${CLOSED_GROUP_TITLE}」已低於 NT$1,500 的滿額門檻。`,
     linkTo: '/group-buy/gb004', read: false, createdAt: hoursAgo(20),
@@ -52,5 +55,11 @@ export const MOCK_NOTIFICATIONS: Notification[] = [
     title: '拼單已下單',
     body: `「${ORDERED_GROUP_TITLE}」已由發起人標記為已下單。`,
     linkTo: '/group-buy/gb006', read: false, createdAt: hoursAgo(45),
+  },
+  {
+    id: 'n005', type: 'group_cancelled', targetUserId: 'mock-b10',
+    title: '拼單已取消',
+    body: `「${EXO_GROUP_TITLE}」拼單已取消。 原因：店家通知品項缺貨，本次未向商店下單。`,
+    linkTo: '/group-buy/gb010', read: false, createdAt: hoursAgo(68),
   },
 ]

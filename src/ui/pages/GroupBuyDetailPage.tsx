@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useGroupBuyStore } from '../../core/store/groupBuyStore'
 import { useGlobalStore } from '../../core/store/globalStore'
 import { useChatStore } from '../../core/store/chatStore'
-import { formatDeadline } from '../../core/utils/time'
+import { formatDeadline, toLocalDateTime } from '../../core/utils/time'
 import { getGoalName, getMerchantName, orderedStatusNote } from '../../core/utils/groupBuyPresentation'
-import { BUYER_LIMIT, countsTowardLimit, isWebUrl } from '../../core/utils/groupBuyRules'
+import { BUYER_LIMIT, countsTowardLimit, isWebUrl, validateReopenDeadline } from '../../core/utils/groupBuyRules'
 import { demoProductImages } from '../../core/mock/demoProductImages'
 import Dialog from '../components/ConfirmDialog'
 import CatalogMedia from '../components/CatalogMedia'
@@ -50,8 +50,18 @@ function chatHref(groupId: string, buyerId: string) {
   return `/chat?${new URLSearchParams({ room: `${groupId}__${buyerId}` })}`
 }
 
+function defaultReopenDeadline(group: GroupBuy) {
+  const now = Date.now()
+  const original = group.deadline.getTime()
+  if (original > now) return group.deadline
+  const tomorrow = new Date(now + 86400000)
+  tomorrow.setHours(group.deadline.getHours(), group.deadline.getMinutes(), group.deadline.getSeconds(), 0)
+  return tomorrow
+}
+
 function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message: string) => void }) {
   const updateStatus = useGroupBuyStore((state) => state.updateStatus)
+  const reopenGroupBuy = useGroupBuyStore((state) => state.reopenGroupBuy)
   const removeBuyer = useGroupBuyStore((state) => state.removeBuyer)
   const [action, setAction] = useState<keyof typeof statusActions | null>(null)
   const [view, setView] = useState<'buyers' | 'products'>('buyers')
@@ -60,6 +70,9 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
   const [removal, setRemoval] = useState<BuyerEntry | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [error, setError] = useState('')
+  const [reopening, setReopening] = useState(false)
+  const [reopenDeadline, setReopenDeadline] = useState(() => toLocalDateTime(defaultReopenDeadline(group)))
+  const [reopenError, setReopenError] = useState('')
   const unread = useChatStore((state) => state.rooms
     .filter((room) => room.groupBuyId === group.id && room.sellerId === group.sellerId)
     .reduce((sum, room) => sum + room.unreadBySeller, 0))
@@ -92,9 +105,20 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
     closeDialog()
   }
 
+  function confirmReopen() {
+    const originalDeadline = defaultReopenDeadline(group)
+    const newDeadline = reopenDeadline === toLocalDateTime(originalDeadline) ? originalDeadline : new Date(reopenDeadline)
+    const err = validateReopenDeadline(group, newDeadline, Date.now())
+    if (err) { setReopenError(err); return }
+    if (!reopenGroupBuy(group.id, newDeadline)) { setReopenError('目前無法重新開啟，請確認連線及拼單狀態。'); return }
+    setReopening(false)
+    onToast('拼單已重新開啟')
+  }
+
   return (
     <section className="detail-management" aria-label="發起人管理">
       <h2 id="management" tabIndex={-1}>發起人管理</h2>
+      {managing && <p className="inline-notice">拼單發布後，商品、優惠及截止時間等公開條件已鎖定，無法修改。如需調整，請取消後重新發起。</p>}
       <p className="detail-small">共 {group.buyers.length} 筆有效選購 · {quantity} 件商品{unread > 0 && ` · ${unread} 則未讀訊息`}</p>
       <GroupBuyProgress amount={group.currentAmount} target={group.threshold} labelled />
       <div className="detail-controls">
@@ -123,7 +147,10 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
       </ul>}
       <div className="detail-controls">
         {status === '進行中' && <button className="button button--secondary" onClick={() => setAction('已截止')}>截止拼單</button>}
-        {status === '已截止' && <button className="button" onClick={() => setAction('已下單')}>標記已下單</button>}
+        {status === '已截止' && <>
+          <button className="button button--secondary" onClick={() => { setReopenDeadline(toLocalDateTime(defaultReopenDeadline(group))); setReopenError(''); setReopening(true) }}>重新開啟</button>
+          <button className="button" onClick={() => setAction('已下單')}>標記已下單</button>
+        </>}
         {status === '已下單' && <button className="button" onClick={() => setAction('已完成')}>標記完成</button>}
       </div>
       {(managing || status === '已下單') && <div className="detail-controls management-danger">
@@ -134,6 +161,20 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
         <div className="modal-actions">
           <button type="button" className="button button--secondary" onClick={() => setCancelled(false)} autoFocus>返回拼單詳情</button>
           <Link className="button" to={copyPath}>複製並重新發起</Link>
+        </div>
+      </Modal>}
+      {reopening && <Modal title="重新開啟拼單" onCancel={() => setReopening(false)}>
+        <div className="modal-description">
+          <p>原截止時間：{formatDeadline(group.deadline)}</p>
+          <label className="group-form__field">新截止時間
+            <input type="datetime-local" className="control" value={reopenDeadline}
+              onChange={(e) => { setReopenDeadline(e.target.value); setReopenError('') }} />
+          </label>
+          {reopenError && <p className="field-error" role="alert">{reopenError}</p>}
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="button button--secondary" onClick={() => setReopening(false)} autoFocus>返回</button>
+          <button type="button" className="button" onClick={confirmReopen}>確認重新開啟</button>
         </div>
       </Modal>}
       {dialog && <Dialog title={dialog.title} message={dialog.message} confirmLabel={dialog.label} cancelLabel="返回"

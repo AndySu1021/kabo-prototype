@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { type BuyerEntry, type GroupBuy, type GroupBuyCategory, type GroupBuyProduct, type GroupBuyStatus, type ProductSelection, MOCK_GROUP_BUYS } from '../mock/groupBuys'
 import type { NotifType } from '../mock/notifications'
-import { BUYER_LIMIT, SELLER_LIMIT, countsTowardLimit, isGroupOpen, validateGroupInput } from '../utils/groupBuyRules'
+import { BUYER_LIMIT, SELLER_LIMIT, countsTowardLimit, isGroupOpen, validateGroupInput, validateReopenDeadline } from '../utils/groupBuyRules'
 import { formatProductPrice, productSubtotal } from '../utils/productPrice'
 import { useChatStore } from './chatStore'
 import { useGlobalStore } from './globalStore'
@@ -59,18 +59,21 @@ function notifyThreshold(previous: GroupBuy, updated: GroupBuy) {
   const isReached = updated.currentAmount >= updated.threshold
   if (wasReached === isReached) return
 
-  const recipients = new Set([updated.sellerId, ...updated.buyers.map(({ userId }) => userId)])
-  const type = isReached ? 'group_reached' : 'group_below_threshold'
-  const title = isReached ? '拼單已達標！' : '拼單低於滿額門檻'
-  const change = isReached ? '已達到' : '已低於'
-  const body = `「${updated.title}」${change} ${formatProductPrice(updated.threshold)} 的滿額門檻。`
-  for (const userId of recipients) notify(type, title, body, updated, userId)
+  if (isReached) {
+    const recipients = new Set([updated.sellerId, ...updated.buyers.map(({ userId }) => userId)])
+    const body = `「${updated.title}」已達到 ${formatProductPrice(updated.threshold)} 的滿額門檻。`
+    for (const userId of recipients) notify('group_reached', '拼單已達標！', body, updated, userId)
+  } else {
+    const body = `「${updated.title}」已低於 ${formatProductPrice(updated.threshold)} 的滿額門檻。`
+    notify('group_below_threshold', '拼單低於滿額門檻', body, updated, updated.sellerId)
+  }
 }
 
 interface GroupBuyStore {
   groupBuys: GroupBuy[]
   createGroupBuy: (input: CreateGroupBuyInput, sellerId: string, sellerName: string) => GroupBuy | null
   updateStatus: (id: string, status: GroupBuyStatus, options?: { cancelReason?: string }) => boolean
+  reopenGroupBuy: (id: string, newDeadline: Date) => boolean
   closeExpired: () => void
   joinGroupBuy: (id: string, userId: string, name: string, items: ProductSelection[]) => boolean
   updateBuyerItems: (id: string, userId: string, items: ProductSelection[]) => boolean
@@ -144,6 +147,24 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
       const group = get().groupBuys.find((entry) => entry.id === id)
       if (!group || !canAct(group.sellerId) || !statusTransitions[group.status].includes(status)) return false
       setStatus(group, status, options)
+      return true
+    },
+
+    reopenGroupBuy: (id, newDeadline) => {
+      const group = get().groupBuys.find((entry) => entry.id === id)
+      if (!group || !canAct(group.sellerId) || group.status !== '已截止') return false
+      if (validateReopenDeadline(group, newDeadline, Date.now())) return false
+      const updated: GroupBuy = {
+        ...group,
+        status: '進行中',
+        deadline: newDeadline,
+        reopenDeadlines: [...(group.reopenDeadlines ?? []), group.deadline],
+      }
+      save(updated)
+      useChatStore.getState().updateRoomStatus(id, '進行中')
+      const buyers = new Set(group.buyers.map(({ userId }) => userId))
+      const body = `「${group.title}」已重新開啟，截止時間：${newDeadline.toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}。`
+      for (const userId of buyers) notify('group_reopened', '拼單重新開啟', body, group, userId)
       return true
     },
 

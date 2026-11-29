@@ -28,9 +28,15 @@ function validImageUrl(value: string) {
 }
 
 export function validOriginalPrice(price: string) {
-  if (!/^\d+(\.\d{1,2})?$/.test(price) || !Number.isFinite(Number(price))) return false
+  if (!/^\d+$/.test(price) || !Number.isFinite(Number(price))) return false
   const cents = priceToCents(price)
   return cents > 0 && Number.isSafeInteger(cents) && cents === priceToCents(Number(price))
+}
+
+export function validateReopenDeadline(group: { deadline: Date }, newDeadline: Date, now: number) {
+  if (isNaN(newDeadline.getTime())) return '請輸入有效的截止時間。'
+  if (newDeadline.getTime() <= now) return '新截止時間需晚於現在。'
+  if (newDeadline.getTime() < group.deadline.getTime()) return '新截止時間不可早於上次公告的截止時間。'
 }
 
 export function validateGroupInput(input: GroupBuyDiscount & {
@@ -49,8 +55,8 @@ export function validateGroupInput(input: GroupBuyDiscount & {
       !input.goal?.trim() || input.goal.trim().length > 100 ||
       (input.goalImageUrl && !validImageUrl(input.goalImageUrl)) ||
       input.gift.length > 200 || (input.note?.length ?? 0) > 500 ||
-      !Number.isFinite(input.threshold) || input.threshold <= 0 ||
-      !Number.isSafeInteger(Math.round(input.threshold * 100)) ||
+      !Number.isFinite(input.threshold) || input.threshold <= 0 || !Number.isInteger(input.threshold) ||
+      !Number.isSafeInteger(input.threshold) ||
       !(input.deadline.getTime() > Date.now()) ||
       (input.link && !isWebUrl(input.link)) ||
       input.category.length < 1 || input.category.length > 3 ||

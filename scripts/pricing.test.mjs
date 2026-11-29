@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { transformWithOxc } from 'vite'
+import { createServer, transformWithOxc } from 'vite'
 
 async function loadSource(relativePath) {
   const filename = fileURLToPath(new URL(relativePath, import.meta.url))
@@ -13,6 +13,10 @@ async function loadSource(relativePath) {
 const { getParticipationPrice, getProductOffer, validateGroupDiscount } = await loadSource('../src/core/utils/productPrice.ts')
 const { getGroupProgress } = await loadSource('../src/core/utils/groupBuyPresentation.ts')
 
+const vite = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+const { validOriginalPrice, validateReopenDeadline } = await vite.ssrLoadModule('/src/core/utils/groupBuyRules.ts')
+await vite.close()
+
 const product = (originalPrice) => ({ id: String(originalPrice), name: '商品', originalPrice })
 const items = (...pairs) => pairs.map(([originalPrice, qty]) => ({ product: product(originalPrice), qty }))
 const percentage = (discountValue) => ({ discountType: 'percentage', discountValue })
@@ -21,10 +25,8 @@ const amount = (discountValue) => ({ discountType: 'amount', discountValue })
 for (const [label, selection, discount, expected] of [
   ['折數', items([850, 2]), percentage(7), [1700, 1190, 510]],
   ['每件固定折抵', items([850, 2]), amount(50), [1700, 1600, 100]],
-  ['單件取位後乘數量', items([99.99, 3]), percentage(7), [299.97, 209.97, 90]],
-  ['半分進位', items([10.05, 3]), percentage(5), [30.15, 15.09, 15.06]],
+  ['折數整元四捨五入：NT$360×3×9.2折=NT$994', items([360, 3]), percentage(9.2), [1080, 994, 86]],
   ['多品項固定折抵', items([850, 2], [1200, 1]), amount(50), [2900, 2750, 150]],
-  ['既有折抵金額的估價沿用輸入精度', items([10.05, 3]), amount(5.025), [30.15, 15.09, 15.06]],
 ]) {
   test(label, () => {
     const { contribution, payable, savings } = getParticipationPrice(selection, discount)
@@ -35,18 +37,80 @@ for (const [label, selection, discount, expected] of [
 test('固定折抵後每項商品的單價至少為 NT$1', () => {
   assert.equal(validateGroupDiscount(amount(99), [product(100)]), undefined)
   assert.match(validateGroupDiscount(amount(100), [product(100)]), /NT\$1/)
-  assert.match(validateGroupDiscount(amount(29.01), [100, 50, 30].map(product)), /NT\$1/)
+  assert.match(validateGroupDiscount(amount(30), [100, 50, 30].map(product)), /NT\$1/)
   assert.equal(validateGroupDiscount(amount(29), [100, 50, 30].map(product)), undefined)
 })
 
 test('折數優惠以取位後的單價驗證 NT$1 下限', () => {
-  assert.match(validateGroupDiscount(percentage(5), [product(1.98)]), /NT\$1/)
-  assert.equal(validateGroupDiscount(percentage(5), [product(1.99)]), undefined)
+  assert.match(validateGroupDiscount(percentage(5), [product(1)]), /NT\$1/)
+  assert.equal(validateGroupDiscount(percentage(5), [product(2)]), undefined)
 })
 
-test('新發布的固定折抵最多兩位小數', () => {
-  assert.match(validateGroupDiscount(amount(5.025), [product(10.05)]), /兩位小數/)
-  assert.equal(validateGroupDiscount(amount(5.02), [product(10.05)]), undefined)
+test('整元計價：固定折抵拒絕小數', () => {
+  assert.equal(validateGroupDiscount(amount(5), [product(10)]), undefined)
+  assert.match(validateGroupDiscount(amount(5.02), [product(10)]), /整數/)
+  assert.match(validateGroupDiscount(amount(0.5), [product(10)]), /整數/)
+})
+
+test('整元計價：原價接受正整數', () => {
+  assert.equal(validOriginalPrice('390'), true)
+  assert.equal(validOriginalPrice('1'), true)
+  assert.equal(validOriginalPrice('9999999'), true)
+})
+
+test('整元計價：原價拒絕小數', () => {
+  assert.equal(validOriginalPrice('390.5'), false)
+  assert.equal(validOriginalPrice('390.00'), false)
+  assert.equal(validOriginalPrice('0.5'), false)
+})
+
+test('整元計價：原價拒絕零與負數', () => {
+  assert.equal(validOriginalPrice('0'), false)
+  assert.equal(validOriginalPrice('-1'), false)
+  assert.equal(validOriginalPrice(''), false)
+})
+
+test('Reopen：新截止 > 現在且 >= 原截止 → 通過', () => {
+  const now = Date.now()
+  const original = new Date(now - 3600_000) // 原截止在 1 小時前（已過期）
+  const newDeadline = new Date(now + 3600_000) // 1 小時後
+  const group = { deadline: original }
+  assert.equal(validateReopenDeadline(group, newDeadline, now), undefined)
+})
+
+test('Reopen：新截止 <= 現在 → 拒絕', () => {
+  const now = Date.now()
+  const original = new Date(now - 7200_000)
+  const newDeadline = new Date(now - 1) // 1ms 前
+  const group = { deadline: original }
+  assert.match(validateReopenDeadline(group, newDeadline, now), /晚於現在/)
+})
+
+test('Reopen：新截止早於原截止（且仍 > 現在）→ 拒絕', () => {
+  const now = Date.now()
+  const original = new Date(now + 7200_000) // 原截止仍未到
+  const newDeadline = new Date(now + 3600_000) // 晚於現在但早於原截止
+  const group = { deadline: original }
+  assert.match(validateReopenDeadline(group, newDeadline, now), /上次公告/)
+})
+
+test('Reopen：第二次重開不可早於第一次重開後的截止時間', () => {
+  // 情境：手動截止（原截止仍未到），重開後 group.deadline = 新截止（未來），
+  // 第二次嘗試重開需 >= 目前的 group.deadline
+  const now = Date.now()
+  const firstDeadline = new Date(now + 7200_000) // 原截止仍未到
+  const newDeadline1 = new Date(now + 10800_000) // 第一次重開設的截止（晚於原截止）
+  const groupAfterReopen = { deadline: newDeadline1, reopenDeadlines: [firstDeadline] }
+  const validNew = new Date(newDeadline1.getTime() + 1000) // 晚於 newDeadline1 → OK
+  assert.equal(validateReopenDeadline(groupAfterReopen, validNew, now), undefined)
+  const tooEarly = new Date(newDeadline1.getTime() - 1) // 晚於 now 但早於 newDeadline1 → 擋
+  assert.match(validateReopenDeadline(groupAfterReopen, tooEarly, now), /上次公告/)
+})
+
+test('Reopen：空截止時間 → 拒絕', () => {
+  const now = Date.now()
+  const group = { deadline: new Date(now - 3600_000) }
+  assert.match(validateReopenDeadline(group, new Date(''), now), /有效/)
 })
 
 test('優惠與滿額無關，進度使用原價並保留超標金額', () => {

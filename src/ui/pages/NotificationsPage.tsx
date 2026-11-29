@@ -33,6 +33,7 @@ const notificationIcons: Record<NotifType, IconName> = {
   chat_message: 'chat',
   group_completed: 'check',
   group_cancelled: 'close',
+  group_reopened: 'clock',
 }
 
 function NotifRow({ notif, onTap }: { notif: Notification; onTap: () => void }) {

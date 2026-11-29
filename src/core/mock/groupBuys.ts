@@ -48,6 +48,7 @@ export interface GroupBuy {
   link?: string
   note?: string
   cancelReason?: string
+  reopenDeadlines?: Date[]
   buyerCount: number
   buyers: BuyerEntry[]
   exitedUserIds: string[]
