@@ -4,7 +4,7 @@ import type { GroupBuy } from '../../core/mock/groupBuys'
 import { demoProductImages } from '../../core/mock/demoProductImages'
 import { countsTowardLimit } from '../../core/utils/groupBuyRules'
 import { formatProductPrice } from '../../core/utils/productPrice'
-import { getGoalName, getMerchantName, orderedStatusNote } from '../../core/utils/groupBuyPresentation'
+import { getGoalName, getGroupBuyCardStatus, getMerchantName, orderedStatusNote } from '../../core/utils/groupBuyPresentation'
 import { formatDeadline, relativeDeadline } from '../../core/utils/time'
 import CatalogMedia from './CatalogMedia'
 import DiscountBadge from './DiscountBadge'
@@ -18,24 +18,30 @@ interface Props {
   groupBuy: GroupBuy
   organizerLink?: boolean
   compact?: boolean
+  explore?: boolean
   originalTotal?: number
   footer?: ReactNode
 }
 
-export default function GroupBuyCard({ groupBuy: g, organizerLink, compact, originalTotal = g.currentAmount, footer }: Props) {
+export default function GroupBuyCard({ groupBuy: g, organizerLink, compact, explore = false, originalTotal = g.currentAmount, footer }: Props) {
   const products = g.products ?? []
   const images = products.map((product) => ({
     src: product.imageUrl,
     demo: demoProductImages[`${g.id}:${product.id}`],
   }))
   const deadline = g.status === '進行中' ? relativeDeadline(g.deadline) : undefined
-  const status = deadline === '已截止' ? '已截止' : g.status
-  const filled = status === '進行中' && g.currentAmount >= g.threshold
+  const cardStatus = getGroupBuyCardStatus(g)
+  const status = cardStatus === '已滿額' ? '進行中' : cardStatus
+  const filled = cardStatus === '已滿額'
   const merchant = getMerchantName(g)
   const goal = getGoalName(g)
+  const showDeadline = compact || status === '進行中' || !!goal
+  const deadlineLabel = explore
+    ? relativeDeadline(g.deadline, true)
+    : compact || goal ? `截止 ${formatDeadline(g.deadline)}` : deadline
 
   return (
-    <article className={compact ? 'group-card group-card--compact' : 'group-card'}>
+    <article className={compact ? 'group-card group-card--compact' : 'group-card'} data-explore={explore || undefined}>
       <div className="group-card__media">
         <CatalogMedia images={images} />
         <GroupBuyActions groupBuy={g} />
@@ -52,17 +58,23 @@ export default function GroupBuyCard({ groupBuy: g, organizerLink, compact, orig
 
         {!compact && <DiscountBadge discount={g} archived={!g.products?.length} />}
         {!compact && products.length > 0 && (
-          <p className="group-card__products">可選 {products.length} 項 · {products.slice(0, 2).map(({ name }) => name).join('、')}</p>
+          <p className="group-card__products">
+            可選 {products.length} 項 · {explore
+              ? products.slice(0, 2).map(({ id, name }, index) => (
+                <span key={id}>{name}{index === 0 && products.length > 1 ? '、' : ''}</span>
+              ))
+              : products.slice(0, 2).map(({ name }) => name).join('、')}
+          </p>
         )}
         {!compact && !!g.gift.trim() && <p className="group-card__gift"><Icon name="gift" size={16} /><span>發起人贈品 · {g.gift}</span></p>}
         <div className="group-card__progress">
           {compact && !countsTowardLimit(g)
             ? <p className="group-card__cumulative">原價累計 {formatProductPrice(originalTotal)}</p>
-            : <GroupBuyProgress amount={g.currentAmount} target={g.threshold} labelled={!!goal} />}
+            : <GroupBuyProgress amount={g.currentAmount} target={g.threshold} labelled={explore || !!goal} />}
           <div className="group-card__activity">
             <span><Icon name="users" size={15} />{g.buyerCount} 人參與</span>
-            {(compact || status === '進行中' || goal) && (
-              <time dateTime={g.deadline.toISOString()}><Icon name="clock" size={15} />{compact || goal ? `截止 ${formatDeadline(g.deadline)}` : deadline}</time>
+            {showDeadline && (
+              <time dateTime={g.deadline.toISOString()}><Icon name="clock" size={15} />{deadlineLabel}</time>
             )}
           </div>
         </div>

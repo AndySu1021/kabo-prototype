@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-
 import { useGroupBuyStore } from '../../core/store/groupBuyStore'
 import { useGlobalStore } from '../../core/store/globalStore'
 import { CATEGORY_OPTIONS, type GroupBuy, type GroupBuyCategory } from '../../core/mock/groupBuys'
+import { getGroupBuyCardStatus } from '../../core/utils/groupBuyPresentation'
 import GroupBuyCard from '../components/GroupBuyCard'
 import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
@@ -10,10 +11,11 @@ import { LoadingState } from '../components/Feedback'
 
 const PAGE_SIZE = 5
 
-type FilterTab = '全部' | '進行中' | '已截止' | '已下單' | '已完成'
+type FilterTab = '全部' | '進行中' | '已滿額' | '已截止' | '已下單' | '已完成'
 const FILTER_TABS: { value: FilterTab; label: string }[] = [
   { value: '全部', label: '全部' },
   { value: '進行中', label: '招募中' },
+  { value: '已滿額', label: '已滿額' },
   { value: '已截止', label: '已截單' },
   { value: '已下單', label: '已下單' },
   { value: '已完成', label: '已完成' },
@@ -106,7 +108,7 @@ export default function ExplorePage() {
   const filtered: GroupBuy[] = (() => {
     let list = allGroupBuys.filter((g) => g.status !== '已取消')
 
-    if (filterTab !== '全部') list = list.filter((g) => g.status === filterTab)
+    if (filterTab !== '全部') list = list.filter((g) => getGroupBuyCardStatus(g) === filterTab)
     if (selectedCategories.length > 0) {
       list = list.filter((g) => g.category.some((c) => selectedCategories.includes(c)))
     }
@@ -186,7 +188,10 @@ export default function ExplorePage() {
             <span className="filter-label" aria-hidden="true">狀態</span>
             <div className="filter-options" onFocus={revealFocusedFilter}>
               {FILTER_TABS.map(({ value, label }) => (
-                <button key={value} className="filter-button" aria-pressed={filterTab === value} onClick={() => handleFilterTab(value)}>
+                <button key={value} className="filter-button" aria-pressed={filterTab === value} onClick={(event) => {
+                  handleFilterTab(value)
+                  event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                }}>
                   {label}
                 </button>
               ))}
@@ -219,14 +224,14 @@ export default function ExplorePage() {
         </div>
 
         {visible.length === 0 ? (
-          <EmptyState icon="bag" title={hasActiveFilters ? '沒有符合篩選條件的拼單' : '目前沒有進行中的拼單'}>
+          <EmptyState icon="bag" title={hasActiveFilters ? '沒有符合篩選條件的拼單' : '目前沒有招募中的拼單'}>
             {hasActiveFilters ? (
               <button className="button button--secondary" onClick={clearAllFilters}>清除所有篩選</button>
             ) : <Link to="/create-group-buy" className="button">發起拼單</Link>}
           </EmptyState>
         ) : (
           <div className="group-grid">
-            {visible.map((g) => <GroupBuyCard key={g.id} groupBuy={g} />)}
+            {visible.map((g) => <GroupBuyCard key={g.id} groupBuy={g} explore />)}
           </div>
         )}
 

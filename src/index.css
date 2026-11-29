@@ -228,9 +228,10 @@ input::placeholder, textarea::placeholder { color: var(--kabo-color-text-muted);
   white-space: nowrap;
   cursor: pointer;
 }
-.filter-button:hover, .filter-button[aria-pressed="true"] { background: var(--kabo-color-brand-subtle); color: var(--kabo-color-brand-primary); }
-.filter-button[aria-pressed="true"] { border-color: var(--kabo-color-brand-primary); font-weight: var(--kabo-type-button-weight); }
-.filter-button[aria-pressed="true"] { border-color: var(--kabo-color-brand-primary); font-weight: 750; }
+.filter-button[aria-pressed="true"] { background: var(--kabo-color-brand-subtle); color: var(--kabo-color-brand-primary); border-color: var(--kabo-color-brand-primary); font-weight: var(--kabo-type-button-weight); }
+@media (hover: hover) {
+  .filter-button:hover { background: var(--kabo-color-brand-subtle); color: var(--kabo-color-brand-primary); }
+}
 .text-button, .icon-button {
   display: inline-flex;
   align-items: center;
@@ -332,6 +333,9 @@ input::placeholder, textarea::placeholder { color: var(--kabo-color-text-muted);
 .group-card__activity { color: var(--kabo-color-text-secondary); font-size: var(--kabo-type-helper-size); }
 .group-card__activity > * { display: inline-flex; align-items: center; gap: var(--kabo-space-4); }
 .group-card__activity time { color: var(--kabo-color-status-warning); }
+.group-card[data-explore] .group-card__products > span { display: inline-block; max-width: 100%; vertical-align: top; }
+.group-card[data-explore] .group-card__activity { flex-wrap: wrap; }
+.group-card[data-explore] .organizer__text { align-items: baseline; }
 .discount-badge {
   display: inline-flex;
   align-items: center;
@@ -378,6 +382,7 @@ input::placeholder, textarea::placeholder { color: var(--kabo-color-text-muted);
 .group-status[data-status="進行中"] { color: var(--kabo-color-status-success); }
 .group-status[data-status="已截止"] { color: var(--kabo-color-status-warning); }
 .group-status[data-status="已滿額"] { color: var(--kabo-color-status-warning); }
+.group-card__meta .group-status { padding: 3px 8px; border-radius: var(--kabo-radius-full); }
 .group-progress { --kabo-progress-fill: var(--kabo-color-brand-primary); display: grid; gap: 5px; min-width: 0; }
 .group-progress[data-reached="true"] { --kabo-progress-fill: var(--kabo-color-status-success); }
 .group-progress__label, .group-progress__base { font-size: var(--kabo-type-body-size); color: var(--kabo-color-text-secondary); }

@@ -30,3 +30,9 @@ export function getProjectedGroupAmount(currentAmount: number, contribution: num
     Math.round(previousContribution * 100)) / 100
 }
 
+export function getGroupBuyCardStatus(group: GroupBuy, now = Date.now()) {
+  if (group.status !== '進行中') return group.status
+  if (group.deadline.getTime() <= now) return '已截止'
+  return group.currentAmount >= group.threshold ? '已滿額' : '進行中'
+}
+
