@@ -204,6 +204,22 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
   )
 }
 
+function buyerStatusDesc(group: GroupBuy, isOpen: boolean): string {
+  if (isOpen && group.currentAmount >= group.threshold)
+    return '暫停接受新買家。已加入的買家仍可在截止前修改或退出。'
+  if (isOpen)
+    return '截止前可修改選購或退出。'
+  if (group.status === '進行中' || group.status === '已截止')
+    return '已停止接受加入，無法自行修改或退出。如需調整，請聯繫發起人。'
+  if (group.status === '已下單')
+    return '發起人已向商店下單，可在聊天室確認交貨安排。'
+  if (group.status === '已完成')
+    return '發起人已將拼單標記為完成，仍可查看選購紀錄或開啟聊天室。'
+  if (group.status === '已取消')
+    return '拼單已取消，仍可聯繫發起人處理後續事項。'
+  return ''
+}
+
 function BuyerActions({ group, userId, isOpen, onToast, onOpenSource }: {
   group: GroupBuy; userId: string; isOpen: boolean
   onToast: (message: string) => void
@@ -231,12 +247,13 @@ function BuyerActions({ group, userId, isOpen, onToast, onOpenSource }: {
         <h2 id="participation" tabIndex={-1}>我的選購紀錄</h2>
         <ul>{buyer.items.map((item) => <li key={item.productId ?? item.name}>{item.name} × {item.qty}</li>)}</ul>
         <p>商品原價小計 {formatProductPrice(buyer.confirmedAmount)}</p>
+        <p className="detail-small">{buyerStatusDesc(group, isOpen)}</p>
         <div className="detail-controls">
-          {hasRoom && <Link className="button button--secondary" to={chatHref(group.id, userId)}>開啟聊天室</Link>}
           {isOpen && <>
             {group.products?.length && !editing && <button className="button button--secondary" onClick={() => setEditing(true)}>修改品項</button>}
             <button className="button button--secondary" onClick={() => { setError(''); setConfirmLeave(true) }}>退出拼單</button>
           </>}
+          {hasRoom && <Link className="button button--secondary" to={chatHref(group.id, userId)}>開啟聊天室</Link>}
         </div>
         {editing && <ProductPicker groupBuy={group} previousContribution={buyer.confirmedAmount} onOpenSource={onOpenSource}
           unavailableReason={!isOpen ? '拼單已停止接受修改，已保留你的選購內容。' : undefined}

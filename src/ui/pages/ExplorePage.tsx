@@ -3,18 +3,21 @@ import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-
 import { useGroupBuyStore } from '../../core/store/groupBuyStore'
 import { useGlobalStore } from '../../core/store/globalStore'
 import { CATEGORY_OPTIONS, type GroupBuy, type GroupBuyCategory } from '../../core/mock/groupBuys'
-import { demoProductImages } from '../../core/mock/demoProductImages'
-import CatalogMedia from '../components/CatalogMedia'
 import GroupBuyCard from '../components/GroupBuyCard'
 import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
 import { LoadingState } from '../components/Feedback'
 
 const PAGE_SIZE = 5
-const heroImages = ['gb001:lip-tint', 'gb002:photo-book', 'gb002:pvc-set'].map((id) => demoProductImages[id])
 
 type FilterTab = '全部' | '進行中' | '已截止' | '已下單' | '已完成'
-const FILTER_TABS: FilterTab[] = ['全部', '進行中', '已截止', '已下單', '已完成']
+const FILTER_TABS: { value: FilterTab; label: string }[] = [
+  { value: '全部', label: '全部' },
+  { value: '進行中', label: '招募中' },
+  { value: '已截止', label: '已截單' },
+  { value: '已下單', label: '已下單' },
+  { value: '已完成', label: '已完成' },
+]
 const sortLabels = {
   'upcoming-deadline': '即將截止',
   'closest-to-goal': '最接近達標',
@@ -162,8 +165,7 @@ export default function ExplorePage() {
         <div className="explore-hero__copy">
           <h1 id="explore-title">喜歡的商品，一起買更划算。</h1>
           <p>加入其他粉絲發起的拼單，找到想買的商品。</p>
-          <div className="explore-hero__actions">
-            <form role="search" aria-label="搜尋商品" className="search-form" onSubmit={(event) => {
+          <form role="search" aria-label="搜尋商品" className="search-form explore-hero__search" onSubmit={(event) => {
               event.preventDefault()
               const query = String(new FormData(event.currentTarget).get('q') ?? '').trim()
               navigate(query ? '/search?' + new URLSearchParams({ q: query }) : '/search')
@@ -171,11 +173,6 @@ export default function ExplorePage() {
               <input type="search" name="q" aria-label="搜尋商品" placeholder="輸入商品名稱" className="control" />
               <button type="submit" className="button button--secondary" aria-label="送出商品搜尋"><Icon name="search" size={18} /></button>
             </form>
-            <Link to="/create-group-buy" className="button">發起拼單</Link>
-          </div>
-        </div>
-        <div className="explore-hero__collage" aria-hidden="true">
-          {heroImages.map((src) => <CatalogMedia key={src} src={src} />)}
         </div>
       </section>
 
@@ -188,9 +185,9 @@ export default function ExplorePage() {
           <div className="filter-row" role="group" aria-label="拼單狀態">
             <span className="filter-label" aria-hidden="true">狀態</span>
             <div className="filter-options" onFocus={revealFocusedFilter}>
-              {FILTER_TABS.map((tab) => (
-                <button key={tab} className="filter-button" aria-pressed={filterTab === tab} onClick={() => handleFilterTab(tab)}>
-                  {tab}
+              {FILTER_TABS.map(({ value, label }) => (
+                <button key={value} className="filter-button" aria-pressed={filterTab === value} onClick={() => handleFilterTab(value)}>
+                  {label}
                 </button>
               ))}
             </div>
