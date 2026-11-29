@@ -5,7 +5,7 @@ const { join } = require('node:path')
 const checkGroupBuyCreation = require('./group-buy-creation-check.cjs')
 const { chromium } = require(process.env.KABO_PLAYWRIGHT || 'playwright')
 
-const base = 'http://127.0.0.1:5181/kabo-demo/'
+const base = 'http://127.0.0.1:5181/kabo-prototype/'
 const preview = process.argv.includes('--preview')
 const viteArgs = ['node_modules/vite/bin/vite.js', ...(preview ? ['preview'] : ['--bypass-lock']), '--host', '127.0.0.1', '--port', '5181', '--strictPort']
 const server = spawn(process.execPath, viteArgs, {
@@ -184,9 +184,9 @@ async function main() {
           ...[...document.images].map((image) => image.src),
         ].map(async (url) => ({ url, ok: (await fetch(url)).ok })),
       ))
-      assert.deepEqual(assets.filter((asset) => !asset.ok || !asset.url.includes('/kabo-demo/')), [])
+      assert.deepEqual(assets.filter((asset) => !asset.ok || !asset.url.includes('/kabo-prototype/')), [])
       assert.deepEqual(errors, [])
-      console.log('Production preview: /kabo-demo/, hash deep link, CSS, icon and images')
+      console.log('Production preview: /kabo-prototype/, hash deep link, CSS, icon and images')
       await checkGroupBuyCreation(browser, base, { preview })
       return
     }
@@ -404,7 +404,7 @@ async function main() {
     await go('group-buy/gb002?product=pvc-set')
     await button('加入拼單').click()
     await page.getByRole('link', { name: '立即註冊' }).click()
-    for (const [field, value] of [['電子郵件', 'kabo-demo-check@example.com'], ['密碼', 'Demo1234'], ['確認密碼', 'Demo1234']]) {
+    for (const [field, value] of [['電子郵件', 'kabo-prototype-check@example.com'], ['密碼', 'Demo1234'], ['確認密碼', 'Demo1234']]) {
       await label(field).click()
       await label(field).fill(value)
       assert.equal(await label(field).inputValue(), value, field)
@@ -454,10 +454,10 @@ async function main() {
     console.log('Detail page reflows in a 320px viewport with 200% text-size override')
 
     const stateChecks = await page.evaluate(async () => {
-      const { useGroupBuyStore } = await import('/kabo-demo/src/core/store/groupBuyStore.ts')
-      const { useGlobalStore } = await import('/kabo-demo/src/core/store/globalStore.ts')
-      const { useNotificationStore } = await import('/kabo-demo/src/core/store/notificationStore.ts')
-      const { useChatStore, getReadOnlyReason } = await import('/kabo-demo/src/core/store/chatStore.ts')
+      const { useGroupBuyStore } = await import('/kabo-prototype/src/core/store/groupBuyStore.ts')
+      const { useGlobalStore } = await import('/kabo-prototype/src/core/store/globalStore.ts')
+      const { useNotificationStore } = await import('/kabo-prototype/src/core/store/notificationStore.ts')
+      const { useChatStore, getReadOnlyReason } = await import('/kabo-prototype/src/core/store/chatStore.ts')
       const store = useGroupBuyStore.getState()
       const setRole = useGlobalStore.getState().setRole
       const { id, name } = store.groupBuys[0].products[0]

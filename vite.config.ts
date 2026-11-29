@@ -20,5 +20,5 @@ export default defineConfig({
       }],
     },
   },
-  base: '/kabo-demo/',
+  base: '/kabo-prototype/',
 })
