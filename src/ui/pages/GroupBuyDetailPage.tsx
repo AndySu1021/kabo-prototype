@@ -54,7 +54,8 @@ function defaultReopenDeadline(group: GroupBuy) {
   const now = Date.now()
   const original = group.deadline.getTime()
   if (original > now) return group.deadline
-  const tomorrow = new Date(now + 86400000)
+  const tomorrow = new Date(now)
+  tomorrow.setDate(tomorrow.getDate() + 1)
   tomorrow.setHours(group.deadline.getHours(), group.deadline.getMinutes(), group.deadline.getSeconds(), 0)
   return tomorrow
 }
@@ -71,7 +72,8 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
   const [cancelReason, setCancelReason] = useState('')
   const [error, setError] = useState('')
   const [reopening, setReopening] = useState(false)
-  const [reopenDeadline, setReopenDeadline] = useState(() => toLocalDateTime(defaultReopenDeadline(group)))
+  const [defaultDeadline, setDefaultDeadline] = useState(() => defaultReopenDeadline(group))
+  const [reopenDeadline, setReopenDeadline] = useState(() => toLocalDateTime(defaultDeadline))
   const [reopenError, setReopenError] = useState('')
   const unread = useChatStore((state) => state.rooms
     .filter((room) => room.groupBuyId === group.id && room.sellerId === group.sellerId)
@@ -106,8 +108,7 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
   }
 
   function confirmReopen() {
-    const originalDeadline = defaultReopenDeadline(group)
-    const newDeadline = reopenDeadline === toLocalDateTime(originalDeadline) ? originalDeadline : new Date(reopenDeadline)
+    const newDeadline = reopenDeadline === toLocalDateTime(defaultDeadline) ? defaultDeadline : new Date(reopenDeadline)
     const err = validateReopenDeadline(group, newDeadline, Date.now())
     if (err) { setReopenError(err); return }
     if (!reopenGroupBuy(group.id, newDeadline)) { setReopenError('目前無法重新開啟，請確認連線及拼單狀態。'); return }
@@ -148,7 +149,13 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
       <div className="detail-controls">
         {status === '進行中' && <button className="button button--secondary" onClick={() => setAction('已截止')}>截止拼單</button>}
         {status === '已截止' && <>
-          <button className="button button--secondary" onClick={() => { setReopenDeadline(toLocalDateTime(defaultReopenDeadline(group))); setReopenError(''); setReopening(true) }}>重新開啟</button>
+          <button className="button button--secondary" onClick={() => {
+            const deadline = defaultReopenDeadline(group)
+            setDefaultDeadline(deadline)
+            setReopenDeadline(toLocalDateTime(deadline))
+            setReopenError('')
+            setReopening(true)
+          }}>重新開啟</button>
           <button className="button" onClick={() => setAction('已下單')}>標記已下單</button>
         </>}
         {status === '已下單' && <button className="button" onClick={() => setAction('已完成')}>標記完成</button>}
@@ -167,10 +174,11 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
         <div className="modal-description">
           <p>原截止時間：{formatDeadline(group.deadline)}</p>
           <label className="group-form__field">新截止時間
-            <input type="datetime-local" className="control" value={reopenDeadline}
+            <input type="datetime-local" className="control" value={reopenDeadline} aria-invalid={!!reopenError}
+              aria-describedby={reopenError ? 'reopen-deadline-error' : undefined}
               onChange={(e) => { setReopenDeadline(e.target.value); setReopenError('') }} />
           </label>
-          {reopenError && <p className="field-error" role="alert">{reopenError}</p>}
+          {reopenError && <p id="reopen-deadline-error" className="field-error" role="alert">{reopenError}</p>}
         </div>
         <div className="modal-actions">
           <button type="button" className="button button--secondary" onClick={() => setReopening(false)} autoFocus>返回</button>
@@ -417,21 +425,39 @@ function GroupBuyDetail({ id }: { id?: string }) {
             ? <span className="group-status" data-status="已滿額">已滿額</span> : <GroupBuyStatus status={g.status} />}
         </div>
         <h1 ref={heading} tabIndex={-1}>{g.title}</h1>
+        {effectiveIsSeller && <a className="text-button detail-mgmt-shortcut" href="#management"
+          onClick={(event) => {
+            event.preventDefault()
+            const management = document.getElementById('management')
+            management?.focus({ preventScroll: true })
+            management?.scrollIntoView({ block: 'start' })
+          }}>前往發起人管理</a>}
       </header>
 
       <div className="detail-grid">
+        <div className="detail-info detail-products">
+          {!!g.products?.length && (
+            <section ref={productSection} className="detail-catalog" aria-label="可購買商品">
+              {!chooseProductsInline && (cover || demoCover) && <div className="detail-cover"><CatalogMedia src={cover} demo={demoCover} /></div>}
+              {draftError && <p className="field-error" role="alert">{draftError}</p>}
+              {chooseProductsInline ? <ProductPicker key={focusedProductId} groupBuy={g} focusedProductId={focusedProductId}
+                initialSelection={draft ?? (focusedProductId && !quotaFull ? [{ productId: focusedProductId, qty: 1 }] : [])}
+                unavailableReason={joinUnavailable} onOpenSource={openSource} onDraft={() => setKeepPicker(true)}
+                onSave={confirmJoin} joinReview={{ active: reviewing, onRequest: requestJoin, onClose: () => setReviewing(false) }} />
+                : <><h2>可購買商品</h2><ProductList groupBuy={g} focusedProductId={focusedProductId} onOpenSource={openSource} /></>}
+            </section>
+          )}
+          {g.gift && <section className="detail-gift" aria-labelledby="buyer-gift-title">
+            <h2 id="buyer-gift-title"><Icon name="gift" size={19} />買家贈品</h2>
+            <p>{g.gift}</p>
+          </section>}
+        </div>
+
         <aside className="detail-summary" aria-label="拼單摘要">
           <div className="detail-summary__headline">
             <DiscountBadge discount={g} archived={!g.products?.length} />
             <GroupBuyActions groupBuy={g} />
           </div>
-          {goal && <section className="detail-goal" aria-label="活動滿額禮">
-            {g.goalImageUrl && <CatalogMedia src={g.goalImageUrl} compact />}
-            <div>
-              <h2>{goal}</h2>
-              <p className="detail-small">活動滿額禮歸發起人</p>
-            </div>
-          </section>}
           <GroupBuyProgress amount={g.currentAmount} target={g.threshold} labelled />
           <div className="group-card__activity">
             <span><Icon name="users" size={16} />共 {g.buyerCount} 人參與</span>
@@ -443,31 +469,26 @@ function GroupBuyDetail({ id }: { id?: string }) {
           {g.status === '已下單' && <p className="detail-small">{orderedStatusNote}</p>}
         </aside>
 
-        <div className="detail-info">
-          {!!g.products?.length && (
-            <section ref={productSection} className="detail-catalog" aria-label="可購買商品">
-              {!chooseProductsInline && (cover || demoCover) && <div className="detail-cover"><CatalogMedia src={cover} demo={demoCover} /></div>}
-              {draftError && <p className="field-error" role="alert">{draftError}</p>}
-              {chooseProductsInline ? <ProductPicker key={focusedProductId} groupBuy={g} focusedProductId={focusedProductId}
-                initialSelection={draft ?? (focusedProductId ? [{ productId: focusedProductId, qty: 1 }] : [])}
-                unavailableReason={joinUnavailable} onOpenSource={openSource} onDraft={() => setKeepPicker(true)}
-                onSave={confirmJoin} joinReview={{ active: reviewing, onRequest: requestJoin, onClose: () => setReviewing(false) }} />
-                : <><h2>可購買商品</h2><ProductList groupBuy={g} focusedProductId={focusedProductId} onOpenSource={openSource} /></>}
+        <div className="detail-info detail-more">
+          {(merchant || goal || g.description || g.note || g.cancelReason || (g.link && isWebUrl(g.link))) &&
+            <section className="detail-event" aria-labelledby="activity-title">
+              <h2 id="activity-title">活動資訊</h2>
+              {merchant && <p>商店或平台 · {merchant}</p>}
+              {goal && <section className="detail-goal" aria-label="活動滿額禮">
+                {g.goalImageUrl && <CatalogMedia src={g.goalImageUrl} compact />}
+                <div>
+                  <h3>{goal}</h3>
+                  <p className="detail-small">活動滿額禮歸發起人</p>
+                </div>
+              </section>}
+              {g.description && <p className="detail-event__description">{g.description}</p>}
+              {g.note && <p className="detail-event__description">{g.note}</p>}
+              {g.cancelReason && <p>取消原因 · {g.cancelReason}</p>}
+              {g.link && isWebUrl(g.link) && (
+                <button className="text-button detail-url" onClick={() => openSource(g.link!)}>查看活動連結 <span aria-hidden="true">↗</span></button>
+              )}
             </section>
-          )}
-          {g.gift && <section className="detail-gift">
-            <h2><Icon name="gift" size={19} />發起人提供的贈品說明</h2>
-            <p>{g.gift}</p>
-          </section>}
-          {g.description && <section><h2>拼單說明</h2><p>{g.description}</p></section>}
-          {g.cancelReason && <section><h2>取消原因</h2><p>{g.cancelReason}</p></section>}
-          {g.note && <section><h2>備註</h2><p>{g.note}</p></section>}
-          {g.link && isWebUrl(g.link) && (
-            <section>
-              <h2>活動連結</h2>
-              <button className="text-button detail-url" onClick={() => setLinkWarning(g.link!)}>{g.link} ↗</button>
-            </section>
-          )}
+          }
           <section className="detail-seller">
             <h2>發起人</h2>
             <OrganizerInfo groupBuy={g} detailed />

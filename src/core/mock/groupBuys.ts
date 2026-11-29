@@ -29,7 +29,7 @@ export interface BuyerEntry {
 export interface GroupBuy {
   id: string
   title: string
-  description: string
+  description?: string
   merchantName?: string
   products?: GroupBuyProduct[]
   sellerName: string

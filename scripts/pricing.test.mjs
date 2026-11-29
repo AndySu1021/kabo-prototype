@@ -10,7 +10,7 @@ async function loadSource(relativePath) {
   return import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 }
 
-const { getParticipationPrice, getProductOffer, validateGroupDiscount } = await loadSource('../src/core/utils/productPrice.ts')
+const { getParticipationPrice, getProductOffer, lineDiscountedCents, validateGroupDiscount } = await loadSource('../src/core/utils/productPrice.ts')
 const { getGroupProgress } = await loadSource('../src/core/utils/groupBuyPresentation.ts')
 
 const vite = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
@@ -26,6 +26,8 @@ for (const [label, selection, discount, expected] of [
   ['折數', items([850, 2]), percentage(7), [1700, 1190, 510]],
   ['每件固定折抵', items([850, 2]), amount(50), [1700, 1600, 100]],
   ['折數整元四捨五入：NT$360×3×9.2折=NT$994', items([360, 3]), percentage(9.2), [1080, 994, 86]],
+  ['固定折抵明細 NT$390−NT$40=NT$350', items([390, 1]), amount(40), [390, 350, 40]],
+  ['逐品項四捨五入後才加總', items([5, 1], [7, 1]), percentage(5), [12, 7, 5]],
   ['多品項固定折抵', items([850, 2], [1200, 1]), amount(50), [2900, 2750, 150]],
 ]) {
   test(label, () => {
@@ -33,6 +35,11 @@ for (const [label, selection, discount, expected] of [
     assert.deepEqual([contribution, payable, savings], expected)
   })
 }
+
+test('折後估價使用數量一，確認小計依品項數量計算', () => {
+  assert.equal(getProductOffer(product(360), percentage(9.2)).unitPrice, 331)
+  assert.equal(lineDiscountedCents(360, 3, percentage(9.2)), 99400)
+})
 
 test('固定折抵後每項商品的單價至少為 NT$1', () => {
   assert.equal(validateGroupDiscount(amount(99), [product(100)]), undefined)

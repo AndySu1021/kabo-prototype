@@ -22,6 +22,10 @@ function saveRecent(list: string[]) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 10))) } catch { /* Session state remains available. */ }
 }
 
+function rememberSearch(keyword: string, previous: string[]) {
+  return [keyword, ...previous.filter((entry) => entry !== keyword)].slice(0, 10)
+}
+
 export default function SearchPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -31,11 +35,16 @@ export default function SearchPage() {
   const [draft, setDraft] = useState<string | null>(null)
   const query = draft ?? submitted
   const [searchedAt, setSearchedAt] = useState(Date.now)
-  const [recentSearches, setRecentSearches] = useState<string[]>(loadRecent)
+  const [recentSearches, setRecentSearches] = useState(() => {
+    const recent = loadRecent()
+    return submitted ? rememberSearch(submitted, recent) : recent
+  })
 
   useEffect(() => {
     inputRef.current?.focus()
   }, [])
+
+  useEffect(() => saveRecent(recentSearches), [recentSearches])
 
   const results = searchProducts(allGroupBuys, submitted, searchedAt)
 
@@ -50,9 +59,7 @@ export default function SearchPage() {
     setDraft(null)
     setSearchedAt(Date.now())
     setParams({ q }, { replace: true })
-    const updated = [q, ...recentSearches.filter((r) => r !== q)]
-    setRecentSearches(updated)
-    saveRecent(updated)
+    setRecentSearches((previous) => rememberSearch(q, previous))
   }
 
   function clearSearch() {
@@ -64,12 +71,10 @@ export default function SearchPage() {
   function removeRecent(keyword: string) {
     const updated = recentSearches.filter((r) => r !== keyword)
     setRecentSearches(updated)
-    saveRecent(updated)
   }
 
   function clearRecent() {
     setRecentSearches([])
-    saveRecent([])
   }
 
   return (

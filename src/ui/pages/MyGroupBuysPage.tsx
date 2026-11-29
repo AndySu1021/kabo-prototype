@@ -53,9 +53,8 @@ export default function MyGroupBuysPage() {
         ))}
       </div>
       <div className="workspace-panel participation-limit">
-        <div><span>已使用的{roleLabel}名額</span><strong>{activeCount} / {limit}{activeCount >= limit && '（已滿）'}</strong></div>
-        <progress aria-label={roleLabel + '拼單名額'} value={Math.min(activeCount, limit)} max={limit} />
-        {activeCount >= limit && <p>名額已滿。進行中和已截止的拼單會占用名額。</p>}
+        <span>{roleLabel}名額</span>
+        <strong>已使用 {activeCount} / {limit} 筆{activeCount >= limit ? '（已滿）' : ''}</strong>
       </div>
       {list.length ? statuses.map((status) => {
         const groups = list.filter((g) => g.status === status)
@@ -75,7 +74,8 @@ export default function MyGroupBuysPage() {
                 ? formatProductPrice(getParticipationPrice(items, group).payable)
                 : undefined
 
-              return <GroupBuyCard key={group.id} groupBuy={group} footer={tab === 'selling' ? (
+              return <GroupBuyCard key={group.id} groupBuy={group} compact
+                originalTotal={tab === 'buying' ? purchase?.confirmedAmount : undefined} footer={tab === 'selling' ? (
                 <div className="group-card__workspace">
                   <span>有效參與 {group.buyers.length} 人</span>
                   {unread > 0 && <span>{unread} 則未讀訊息</span>}

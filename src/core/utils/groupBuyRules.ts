@@ -49,12 +49,13 @@ export function validateGroupInput(input: GroupBuyDiscount & {
   deadline: Date
   gift: string
   link?: string
+  description?: string
   note?: string
 }) {
   if (!input.title.trim() || input.title.trim().length > 50 ||
-      !input.goal?.trim() || input.goal.trim().length > 100 ||
+      (input.goal?.trim().length ?? 0) > 100 ||
       (input.goalImageUrl && !validImageUrl(input.goalImageUrl)) ||
-      input.gift.length > 200 || (input.note?.length ?? 0) > 500 ||
+      input.gift.length > 200 || (input.note?.length ?? 0) > 500 || (input.description?.length ?? 0) > 500 ||
       !Number.isFinite(input.threshold) || input.threshold <= 0 || !Number.isInteger(input.threshold) ||
       !Number.isSafeInteger(input.threshold) ||
       !(input.deadline.getTime() > Date.now()) ||

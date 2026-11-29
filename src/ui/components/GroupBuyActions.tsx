@@ -2,9 +2,9 @@ import { useId, useRef, useState } from 'react'
 import { useHref } from 'react-router-dom'
 import type { GroupBuy } from '../../core/mock/groupBuys'
 import { useFavoritesStore } from '../../core/store/favoritesStore'
-import { getGoalName, getGroupProgress } from '../../core/utils/groupBuyPresentation'
+import { getGroupProgress } from '../../core/utils/groupBuyPresentation'
 import { formatProductPrice } from '../../core/utils/productPrice'
-import { formatDeadline } from '../../core/utils/time'
+import { relativeDeadline } from '../../core/utils/time'
 import Icon from './Icon'
 import Modal from './Modal'
 
@@ -19,15 +19,10 @@ export default function GroupBuyActions({ groupBuy }: { groupBuy: GroupBuy }) {
   const [sharing, setSharing] = useState(false)
   const [copyStatus, setCopyStatus] = useState('')
   const shareUrl = new URL(href, window.location.href).href
-  const goal = getGoalName(groupBuy)
   const { reached, remaining } = getGroupProgress(currentAmount, threshold)
-  const invitation = [
-    `一起拼單｜${title}`,
-    goal ? `滿額禮：${goal}（歸發起人）` : undefined,
-    `滿額門檻：${formatProductPrice(threshold)} · ${reached ? '已達標' : '還差 ' + formatProductPrice(remaining)}`,
-    `截止時間：${formatDeadline(deadline)}`,
-    shareUrl,
-  ].filter(Boolean).join('\n')
+  const progress = reached ? '已達標' : `還差 ${formatProductPrice(remaining)}`
+  const time = groupBuy.status === '進行中' ? relativeDeadline(deadline) : groupBuy.status
+  const invitation = [title, `${progress} · ${time}`, shareUrl].join('\n')
 
   async function copy(kind: 'link' | 'invitation') {
     const isLink = kind === 'link'

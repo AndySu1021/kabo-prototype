@@ -13,7 +13,7 @@ import { demoProductImages } from '../../core/mock/demoProductImages'
 import { getGoalName } from '../../core/utils/groupBuyPresentation'
 import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
-import { formatProductPrice, validateGroupDiscount } from '../../core/utils/productPrice'
+import { formatProductPrice, getProductOffer, validateGroupDiscount } from '../../core/utils/productPrice'
 import { countsTowardLimit, imageByteLimit, imageFormats, isWebUrl, SELLER_LIMIT, validOriginalPrice } from '../../core/utils/groupBuyRules'
 import { formatDeadline, toLocalDateTime } from '../../core/utils/time'
 import { useOnline, useToast } from '../components/useFeedback'
@@ -35,11 +35,13 @@ interface FormValues {
   merchantName: string
   products: ProductDraft[]
   categories: GroupBuyCategory[]
+  hasEventGift: boolean
   goal: string
   goalImageUrl: string
   discountType: 'percentage' | 'amount'
   discountValue: string
   threshold: string
+  hasBuyerGift: boolean
   gift: string
   deadline: string
   link: string
@@ -62,9 +64,9 @@ type FormErrors = Record<string, string | undefined>
 type ProductField = 'name' | 'originalPrice' | 'sourceUrl' | 'imageUrl'
 type Step = 'goal' | 'products' | 'review'
 const steps: Step[] = ['goal', 'products', 'review']
-const stepLabels = { goal: '設定拼單目標', products: '加入可選商品', review: '確認並發布' }
-const goalFields = ['title', 'threshold', 'goal', 'deadline', 'categories', 'link']
-const reviewFields = ['gift', 'note']
+const stepLabels = { goal: '拼單目標', products: '商品與優惠', review: '確認發布' }
+const stepDescriptions = { goal: '我想得到什麼', products: '買家可以得到什麼', review: '確認公開資訊' }
+const goalFields = ['title', 'threshold', 'deadline', 'categories', 'goal', 'link', 'note']
 function focusField(id: string) {
   const field = document.getElementById(id)
   const details = field?.closest('details')
@@ -104,11 +106,13 @@ function createDraft(source?: GroupBuy): FormValues {
       }
     }) : [emptyProduct()],
     categories: [...(source?.category ?? [])],
-    goal: source ? getGoalName(source) ?? '無' : '',
+    hasEventGift: !!(source && getGoalName(source)),
+    goal: (source && getGoalName(source)) ?? '',
     goalImageUrl: source?.goalImageUrl ?? '',
     discountType: source?.discountType ?? 'percentage',
     discountValue: source ? String(source.discountValue) : '',
     threshold: source ? String(source.threshold) : '',
+    hasBuyerGift: !!source?.gift.trim(),
     gift: source?.gift ?? '',
     deadline: source ? '' : defaultDeadline(),
     link: source?.link ?? '',
@@ -172,7 +176,7 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
     requestAnimationFrame(() => focusField('group-step-' + next))
   }
 
-  function set(field: Exclude<keyof FormValues, 'products' | 'categories' | 'discountType'>, value: string) {
+  function set<K extends Exclude<keyof FormValues, 'products' | 'categories' | 'discountType'>>(field: K, value: FormValues[K]) {
     setValues((v) => ({ ...v, [field]: value }))
     setErrors((e) => ({ ...e, [field]: '' }))
   }
@@ -328,7 +332,7 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
 
   function validate(): FormErrors {
     const e: FormErrors = {}
-    if (!values.title.trim()) e.title = '請填寫商品 / 活動名稱'
+    if (!values.title.trim()) e.title = '請填寫拼單名稱'
     else if (values.title.trim().length > 50) e.title = '名稱不可超過 50 字'
 
     if (!values.products.length) e.products = '請至少新增一項商品。'
@@ -341,13 +345,12 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
     if (values.categories.length === 0) e.categories = '請選擇至少一個商品分類'
     else if (values.categories.length > 3) e.categories = '最多選擇 3 個分類'
 
-    if (!values.goal.trim()) e.goal = '請填寫滿額禮'
-    else if (values.goal.trim().length > 100) e.goal = '滿額禮不可超過 100 字'
+    if (values.hasEventGift && (!values.goal.trim() || values.goal.trim().length > 100)) e.goal = '請填寫 1 至 100 字的滿額禮名稱。'
 
     if (!values.threshold) e.threshold = '請填寫滿額門檻'
     else if (Number(values.threshold) <= 0 || !Number.isInteger(Number(values.threshold)) || !Number.isSafeInteger(Number(values.threshold))) e.threshold = '請輸入大於 0 的整數門檻金額（整元 NTD）。'
 
-    if (values.gift.trim().length > 200) e.gift = '贈品說明不可超過 200 字'
+    if (values.hasBuyerGift && (!values.gift.trim() || values.gift.trim().length > 200)) e.gift = '請填寫 1 至 200 字的贈品內容與條件。'
 
     if (!values.discountValue) e.discountValue = '請填寫優惠數值'
     else {
@@ -364,7 +367,7 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
       e.link = '活動連結需為有效 URL（以 http:// 或 https:// 開頭）'
     }
 
-    if (values.note.length > 500) e.note = '詳細說明不可超過 500 字'
+    if (values.note.length > 500) e.note = '活動說明不可超過 500 字'
 
     return e
   }
@@ -384,8 +387,8 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
   function validateSubmission(only?: Step) {
     const nextErrors = validate()
     const productFields = ['products', ...values.products.flatMap(({ id }) =>
-      (['sourceUrl', 'name', 'originalPrice'] as const).map((field) => productField(id, field))), 'discountValue']
-    const sections = { goal: goalFields, products: productFields, review: reviewFields }
+      (['sourceUrl', 'name', 'originalPrice'] as const).map((field) => productField(id, field))), 'discountValue', 'gift']
+    const sections: Record<Step, string[]> = { goal: goalFields, products: productFields, review: [] }
     const fields = only ? sections[only] : steps.flatMap((section) => sections[section])
     const invalid = fields.filter((field) => nextErrors[field])
     setErrors((previous) => ({
@@ -407,7 +410,7 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
     setSaveError('')
     const input = {
       title: values.title.trim(),
-      description: '',
+      description: values.note.trim() || undefined,
       merchantName: values.merchantName.trim() || undefined,
       products: values.products.map((product) => ({
         id: product.id,
@@ -417,15 +420,14 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
         sourceUrl: product.sourceUrl.trim() || undefined,
       })),
       category: values.categories,
-      goal: values.goal.trim() || undefined,
-      goalImageUrl: values.goalImageUrl || undefined,
+      goal: values.hasEventGift ? values.goal.trim() : '',
+      goalImageUrl: values.hasEventGift ? values.goalImageUrl || undefined : undefined,
       discountType: values.discountType,
       discountValue: Number(values.discountValue),
       threshold: Number(values.threshold),
-      gift: values.gift.trim(),
+      gift: values.hasBuyerGift ? values.gift.trim() : '',
       deadline: new Date(values.deadline),
       link: values.link.trim() || undefined,
-      note: values.note.trim() || undefined,
     }
 
     const idToOpen = createGroupBuy(input, currentUser.id, currentUser.name)?.id
@@ -472,10 +474,17 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
     )
   }
 
-  const stepNumber = steps.indexOf(step) + 1
-  const activeLabel = stepLabels[step]
-  const goalName = getGoalName(values)
-  const action = step === 'review' ? '發布拼單' : returnToReview ? '返回確認' : '下一步'
+  const stepTitle = step === 'review' ? '確認買家將看到的資訊' : stepLabels[step]
+  const goalName = values.hasEventGift ? values.goal.trim() : ''
+  const action = step === 'review' ? '確認發布' : returnToReview ? '返回確認' : '下一步'
+  const discount = { discountType: values.discountType, discountValue: Number(values.discountValue) }
+  const previewProducts = values.products.flatMap((product) =>
+    validOriginalPrice(product.originalPrice) ? [{ product, originalPrice: Number(product.originalPrice) }] : [],
+  )
+  const estimates = validateGroupDiscount(discount, previewProducts) ? [] : previewProducts.map((entry) => ({
+    ...entry,
+    offer: getProductOffer(entry, discount),
+  }))
   const editGroup = (next: Step) => {
     setReturnToReview(true)
     goToStep(next)
@@ -496,15 +505,21 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
       </div>
 
       <form id="group-buy-form" className="group-form__workflow" noValidate onSubmit={(event) => { event.preventDefault(); handleSubmit() }}>
-        <ol className="form-steps" aria-label="建立進度">
-          {steps.map((section, index) => <li key={section} aria-current={section === step ? 'step' : undefined}>
-            <span aria-hidden="true">{index + 1}</span>{index === 0 ? '拼單目標' : index === 1 ? '可選商品' : '確認發布'}
+        <ol className="steps-nav" role="list" aria-label="建立進度">
+          {steps.map((section, index) => <li key={section} className="steps-nav__item"
+            aria-current={section === step ? 'step' : undefined}>
+            {index > 0 && <span className="steps-nav__sep" aria-hidden="true">›</span>}
+            <span aria-hidden="true" className="steps-nav__marker">
+              {index < steps.indexOf(step) ? <Icon name="check" size={16} /> : index + 1}
+            </span>
+            <span className="steps-nav__label">{stepLabels[section]}</span>
+            <span className="steps-nav__desc">{stepDescriptions[section]}</span>
           </li>)}
         </ol>
-        <h2 id={'group-step-' + step} tabIndex={-1} className="group-form__step-title">{`${stepNumber}／3 ${activeLabel}`}</h2>
+        <h2 id={'group-step-' + step} tabIndex={-1} className="group-form__step-title">{stepTitle}</h2>
 
         <section className="group-form__section" hidden={step !== 'goal'} aria-label="拼單目標">
-          <Field label="商品 / 活動名稱" inputId="group-title" required error={errors.title}>
+          <Field label="拼單名稱" inputId="group-title" required error={errors.title}>
             <input
               id="group-title" aria-required="true" aria-invalid={!!errors.title} aria-describedby={errors.title ? "group-title-error" : undefined}
               type="text"
@@ -517,47 +532,31 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
             <Counter current={values.title.length} max={50} />
           </Field>
 
-          <Field label="滿額門檻（NT$）" inputId="group-threshold" required error={errors.threshold}>
-            <input
-              id="group-threshold" aria-required="true" aria-invalid={!!errors.threshold} aria-describedby={errors.threshold ? "group-threshold-error" : undefined}
-              type="number"
-              value={values.threshold}
-              onChange={(e) => set('threshold', e.target.value)}
-              placeholder="例：15000"
-              min={0}
-              step="any"
-              className="control"
-            />
-          </Field>
+          <div className="group-form__paired">
+            <Field label="滿額門檻（NT$）" inputId="group-threshold" required error={errors.threshold}>
+              <input
+                id="group-threshold" aria-required="true" aria-invalid={!!errors.threshold} aria-describedby={errors.threshold ? "group-threshold-error" : undefined}
+                type="number"
+                value={values.threshold}
+                onChange={(e) => set('threshold', e.target.value)}
+                placeholder="例：15000"
+                min={1}
+                step={1}
+                className="control"
+              />
+            </Field>
 
-          <Field label="滿額禮" inputId="group-goal" required error={errors.goal} hint="歸發起人">
-            <input
-              id="group-goal" aria-required="true" aria-invalid={!!errors.goal} aria-describedby={errors.goal ? 'group-goal-hint group-goal-error' : 'group-goal-hint'}
-              type="text"
-              value={values.goal}
-              onChange={(e) => set('goal', e.target.value)}
-              placeholder="例：H2H 聯名小卡包（1 包）"
-              maxLength={100}
-              className="control"
-            />
-            <p id="group-goal-hint" className="detail-small">若活動沒有滿額禮，請填寫「無」。電商活動提供的滿額禮歸發起人。</p>
-            <Counter current={values.goal.length} max={100} />
-          </Field>
-
-          <FormImageUpload id="group-goalImageUrl" label="滿額禮圖片" src={values.goalImageUrl} status={imageStatus.goal}
-            onChoose={(file) => void readImage('goal', file, (data) => set('goalImageUrl', data))}
-            onRemove={() => { set('goalImageUrl', ''); setImageStatus((status) => ({ ...status, goal: '' })) }} />
-
-          <Field label="截止時間" inputId="group-deadline" required error={errors.deadline}>
-            <input
-              id="group-deadline" aria-required="true" aria-invalid={!!errors.deadline} aria-describedby={errors.deadline ? "group-deadline-error" : undefined}
-              type="datetime-local"
-              value={values.deadline}
-              onChange={(e) => set('deadline', e.target.value)}
-              min={earliestDeadline}
-              className="control"
-            />
-          </Field>
+            <Field label="截止時間" inputId="group-deadline" required error={errors.deadline}>
+              <input
+                id="group-deadline" aria-required="true" aria-invalid={!!errors.deadline} aria-describedby={errors.deadline ? "group-deadline-error" : undefined}
+                type="datetime-local"
+                value={values.deadline}
+                onChange={(e) => set('deadline', e.target.value)}
+                min={earliestDeadline}
+                className="control"
+              />
+            </Field>
+          </div>
 
           <Field label="商品分類" required error={errors.categories}
             hint={values.categories.length > 0 ? `已選 ${values.categories.length}/3` : '1–3 個'}>
@@ -581,20 +580,55 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
             </div>
           </Field>
 
-          <Field label="商店或電商平台" inputId="group-merchant" hint="選填">
-            <input id="group-merchant" value={values.merchantName} maxLength={50}
-              onChange={(event) => set('merchantName', event.target.value)} placeholder="例：Weverse Shop" className="control" />
-          </Field>
+          <fieldset className="group-form__field">
+            <legend>活動滿額禮</legend>
+            <div className="discount-options">
+              <label><input name="eventGift" type="radio" checked={!values.hasEventGift} onChange={() => set('hasEventGift', false)} />無滿額禮</label>
+              <label><input name="eventGift" type="radio" checked={values.hasEventGift} onChange={() => set('hasEventGift', true)} />有滿額禮</label>
+            </div>
+            <p className="detail-small">第三方商店的活動滿額禮歸發起人所有。</p>
+            {values.hasEventGift && <>
+              <Field label="滿額禮名稱" inputId="group-goal" required error={errors.goal} hint="歸發起人">
+                <input
+                  id="group-goal" aria-required="true" aria-invalid={!!errors.goal} aria-describedby={errors.goal ? 'group-goal-error' : undefined}
+                  type="text"
+                  value={values.goal}
+                  onChange={(e) => set('goal', e.target.value)}
+                  placeholder="例：H2H 聯名小卡包（1 包）"
+                  maxLength={100}
+                  className="control"
+                />
+                <Counter current={values.goal.length} max={100} />
+              </Field>
 
-          <Field label="活動連結" inputId="group-link" error={errors.link} hint="選填">
-            <input
-              id="group-link" aria-invalid={!!errors.link} aria-describedby={errors.link ? "group-link-error" : undefined}
-              type="url"
-              value={values.link}
-              onChange={(e) => set('link', e.target.value)}
-              placeholder="https://..."
-              className="control"
-            />
+              <FormImageUpload id="group-goalImageUrl" label="滿額禮圖片" src={values.goalImageUrl} status={imageStatus.goal}
+                onChoose={(file) => void readImage('goal', file, (data) => set('goalImageUrl', data))}
+                onRemove={() => { set('goalImageUrl', ''); setImageStatus((status) => ({ ...status, goal: '' })) }} />
+            </>}
+          </fieldset>
+
+          <div className="group-form__paired">
+            <Field label="商店或平台" inputId="group-merchant" hint="選填">
+              <input id="group-merchant" value={values.merchantName} maxLength={50}
+                onChange={(event) => set('merchantName', event.target.value)} placeholder="例：Weverse Shop" className="control" />
+            </Field>
+
+            <Field label="活動連結" inputId="group-link" error={errors.link} hint="選填">
+              <input
+                id="group-link" aria-invalid={!!errors.link} aria-describedby={errors.link ? "group-link-error" : undefined}
+                type="url"
+                value={values.link}
+                onChange={(e) => set('link', e.target.value)}
+                placeholder="https://..."
+                className="control"
+              />
+            </Field>
+          </div>
+          <Field label="活動說明" inputId="group-note" error={errors.note} hint="選填">
+            <textarea id="group-note" value={values.note} onChange={(event) => set('note', event.target.value)}
+              aria-invalid={!!errors.note} aria-describedby={errors.note ? 'group-note-error' : undefined}
+              maxLength={500} rows={4} className="control" />
+            <Counter current={values.note.length} max={500} />
           </Field>
         </section>
 
@@ -602,10 +636,6 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
           <fieldset id="group-products" className="group-form__products" aria-describedby={errors.products ? 'group-products-error' : undefined}>
             <legend>可選商品</legend>
             <p className="detail-small">品名可加上色號、容量等規格。每項商品都適用同一種優惠。</p>
-            <div className="group-form__choices">
-              <button type="button" className="button button--secondary" onClick={() => startProduct('sourceUrl')}>貼商品連結</button>
-              <button type="button" className="button button--secondary" onClick={() => startProduct('name')}>手動新增</button>
-            </div>
             <FieldError id="group-products-error">{errors.products}</FieldError>
             {values.products.map((product, index) => {
               const isCollapsed = collapsed.includes(product.id)
@@ -635,23 +665,25 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
                       <p className="detail-small">測試帶入範例 https://demo.kabo.invalid/full</p>
                       {status && <p role="status" className="detail-small">{status === 'loading' ? '正在帶入商品資料…' : status}</p>}
                     </Field>
-                    {([
-                      { name: 'name', label: '商品名稱', type: 'text' },
-                      { name: 'originalPrice', label: '原價（NT$）', type: 'number' },
-                    ] as const).map(({ name, label, type }) => {
-                      const field = productField(product.id, name)
-                      const inputId = 'group-' + field
-                      return (
-                        <Field key={name} label={label} inputId={inputId} required error={errors[field]}>
-                          <input id={inputId} aria-required="true" aria-invalid={!!errors[field]}
-                            aria-describedby={errors[field] ? inputId + '-error' : undefined}
-                            type={type} value={product[name]}
-                            maxLength={name === 'name' ? 50 : undefined} min={name === 'originalPrice' ? 0.01 : undefined}
-                            step={name === 'originalPrice' ? 0.01 : undefined}
-                            onChange={(event) => setProductField(product.id, name, event.currentTarget.value)} className="control" />
-                        </Field>
-                      )
-                    })}
+                    <div className="group-form__paired">
+                      {([
+                        { name: 'name', label: '商品名稱', type: 'text' },
+                        { name: 'originalPrice', label: '原價（NT$）', type: 'number' },
+                      ] as const).map(({ name, label, type }) => {
+                        const field = productField(product.id, name)
+                        const inputId = 'group-' + field
+                        return (
+                          <Field key={name} label={label} inputId={inputId} required error={errors[field]}>
+                            <input id={inputId} aria-required="true" aria-invalid={!!errors[field]}
+                              aria-describedby={errors[field] ? inputId + '-error' : undefined}
+                              type={type} value={product[name]}
+                              maxLength={name === 'name' ? 50 : undefined} min={name === 'originalPrice' ? 1 : undefined}
+                              step={name === 'originalPrice' ? 1 : undefined}
+                              onChange={(event) => setProductField(product.id, name, event.currentTarget.value)} className="control" />
+                          </Field>
+                        )
+                      })}
+                    </div>
                     <FormImageUpload id={'upload-' + product.id} label="商品圖片" src={product.imageUrl} status={imageStatus[product.id]}
                       onChoose={(file) => void readImage(product.id, file, (data) => setProductField(product.id, 'imageUrl', data))}
                       onRemove={() => {
@@ -674,97 +706,105 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
                 </fieldset>
               )
             })}
-          </fieldset>
-          <fieldset className="group-form__field">
-            <legend>優惠方式（必填）</legend>
-            <div className="discount-options">
-              {(['percentage', 'amount'] as const).map((type) => <label key={type}>
-                <input type="radio" name="discountType" value={type} checked={values.discountType === type}
-                  onChange={() => setDiscountType(type)} />
-                {type === 'percentage' ? '每件折數' : '每件固定折抵'}
-              </label>)}
+            <div className="group-form__choices">
+              <button type="button" className="button button--secondary" onClick={() => startProduct('sourceUrl')}>貼商品連結</button>
+              <button type="button" className="button button--secondary" onClick={() => startProduct('name')}>新增商品</button>
             </div>
           </fieldset>
-          <Field label={values.discountType === 'percentage' ? '折數' : '折抵金額（NT$）'} inputId="group-discountValue" required error={errors.discountValue}>
-            <input
-              id="group-discountValue" aria-required="true" aria-invalid={!!errors.discountValue} aria-describedby={errors.discountValue ? "group-discountValue-error" : undefined}
-              type="number"
-              value={values.discountValue}
-              onChange={(e) => set('discountValue', e.target.value)}
-              placeholder={values.discountType === 'percentage' ? '例：8.5（每件 8.5 折）' : '例：50（每件折 NT$50）'}
-              step={values.discountType === 'amount' ? 0.01 : 'any'}
-              min={values.discountType === 'percentage' ? '0.1' : '0.01'}
-              max={values.discountType === 'percentage' ? '9.9' : undefined}
-              className="control"
-            />
-          </Field>
+          <fieldset className="group-form__field">
+            <legend>商品優惠</legend>
+            <div className="group-form__paired group-form__discount">
+              <Field label="優惠方式" inputId="group-discountType">
+                <select id="group-discountType" className="control" value={values.discountType}
+                  onChange={(event) => setDiscountType(event.target.value === 'amount' ? 'amount' : 'percentage')}>
+                  <option value="percentage">每件折數</option>
+                  <option value="amount">每件固定折抵</option>
+                </select>
+              </Field>
+              <Field label={values.discountType === 'percentage' ? '折數' : '折抵金額（NT$）'} inputId="group-discountValue" required error={errors.discountValue}>
+                <input id="group-discountValue" aria-required="true" aria-invalid={!!errors.discountValue}
+                  aria-describedby={errors.discountValue ? 'group-discountValue-error' : undefined}
+                  type="number" value={values.discountValue} onChange={(event) => set('discountValue', event.target.value)}
+                  step={values.discountType === 'amount' ? 1 : 'any'}
+                  min={values.discountType === 'percentage' ? 0.1 : 1}
+                  max={values.discountType === 'percentage' ? 9.9 : undefined} className="control" />
+              </Field>
+            </div>
+            {estimates.length > 0 && <div className="price-preview">
+              <h3 className="price-preview__title">折後估價</h3>
+              <ul>
+                {estimates.map(({ product, originalPrice, offer }) => <li className="price-preview__row" key={product.id}>
+                  <span>{product.name.trim() || `商品 ${values.products.indexOf(product) + 1}`}</span>
+                  <span><del>{formatProductPrice(originalPrice)}</del> <strong>{offer.value}</strong></span>
+                </li>)}
+              </ul>
+            </div>}
+          </fieldset>
+          <fieldset className="group-form__field">
+            <legend>買家贈品</legend>
+            <label className="group-form__choices">
+              <input type="checkbox" checked={values.hasBuyerGift} onChange={(event) => set('hasBuyerGift', event.target.checked)} />
+              我想額外提供買家贈品（選填）
+            </label>
+            {values.hasBuyerGift && <Field label="贈品內容和提供條件" inputId="group-gift" required error={errors.gift}>
+              <textarea id="group-gift" aria-required="true" aria-invalid={!!errors.gift}
+                aria-describedby={errors.gift ? 'group-gift-error' : undefined} value={values.gift}
+                onChange={(event) => set('gift', event.target.value)} maxLength={200} rows={3} className="control" />
+              <Counter current={values.gift.length} max={200} />
+            </Field>}
+          </fieldset>
         </section>
 
-        <section className="group-form__section" hidden={step !== 'review'} aria-label="確認與補充說明">
-          <p className="inline-notice">拼單發布後將無法修改商品、優惠、截止時間及其他公開條件。如需調整，須取消後重新發起。</p>
+        <section className="group-form__section" hidden={step !== 'review'} aria-label="確認發布">
+          <p className="inline-notice form-review__lock"><Icon name="lock" size={18} />
+            發布後公開條件即鎖定，包含商品、優惠、截止時間與贈品。若要變更，請取消原拼單並重新發起。
+          </p>
           <section className="form-review">
             <div className="form-review__heading">
-              <h3>拼單目標</h3>
+              <h3>拼單目標與活動資訊</h3>
               <button type="button" className="text-button" onClick={() => editGroup('goal')}>修改拼單目標</button>
             </div>
             <strong>{values.title}</strong>
+            <dl>
+              <dt>滿額門檻</dt><dd>{formatProductPrice(Number(values.threshold))}</dd>
+              <dt>截止時間</dt><dd>{values.deadline ? formatDeadline(new Date(values.deadline)) : '—'}</dd>
+              <dt>商品分類</dt><dd>{values.categories.join('・')}</dd>
+            </dl>
             {goalName && <>
               {values.goalImageUrl && <div className="form-review__image"><CatalogMedia src={values.goalImageUrl} /></div>}
               <p>滿額禮 · {goalName}（歸發起人）</p>
             </>}
-            <p>滿額門檻 {formatProductPrice(Number(values.threshold))}</p>
-            {values.deadline && <p>截止時間 {formatDeadline(new Date(values.deadline))}</p>}
-            <p>{values.categories.join('・')}</p>
             {values.merchantName && <p>商店 · {values.merchantName}</p>}
             {values.link && <p>活動連結 · {values.link}</p>}
+            {values.note.trim() && <p className="form-review__description">{values.note.trim()}</p>}
           </section>
           <section className="form-review">
             <div className="form-review__heading">
               <h3>商品與優惠</h3>
               <button type="button" className="text-button" onClick={() => editGroup('products')}>修改商品與優惠</button>
             </div>
-            <DiscountBadge discount={{ discountType: values.discountType, discountValue: Number(values.discountValue) }} />
+            <DiscountBadge discount={discount} />
             <ul>
-              {values.products.map((product) => <li key={product.id}>
-                {product.imageUrl && <CatalogMedia src={product.imageUrl} compact />}
-                <div><strong>{product.name}</strong><p>原價 {formatProductPrice(Number(product.originalPrice))}</p>
-                  {product.sourceUrl && <p>{product.sourceUrl}</p>}</div>
+              {estimates.map(({ product, offer }) => <li key={product.id}>
+                <CatalogMedia src={product.imageUrl} compact />
+                <div>
+                  <strong>{product.name}</strong>
+                  <p>{offer.label} {offer.value}</p>
+                  {product.sourceUrl && <p>{product.sourceUrl}</p>}
+                </div>
               </li>)}
             </ul>
+            {values.hasBuyerGift && <p className="review-gift-summary">
+              <Icon name="gift" size={18} /><span><strong>買家贈品</strong> {values.gift.trim()}</span>
+            </p>}
           </section>
-          <details className="form-review form-review__notes">
-            <summary>補充說明（選填）</summary>
-            <Field label="發起人另外提供的贈品說明" inputId="group-gift" error={errors.gift} hint="選填">
-              <textarea
-                id="group-gift" aria-invalid={!!errors.gift} aria-describedby={errors.gift ? "group-gift-error" : undefined}
-                value={values.gift}
-                onChange={(e) => set('gift', e.target.value)}
-                placeholder="若另外提供贈品給參與者，可在此說明品項與條件"
-                maxLength={200}
-                rows={3}
-                className="control"
-              />
-              <Counter current={values.gift.length} max={200} />
-            </Field>
-            <Field label="詳細說明" inputId="group-note" error={errors.note} hint="選填">
-              <textarea
-                id="group-note" aria-invalid={!!errors.note} aria-describedby={errors.note ? "group-note-error" : undefined}
-                value={values.note}
-                onChange={(e) => set('note', e.target.value)}
-                placeholder="例如：所屬團體、商品項目描述、注意事項…"
-                maxLength={500}
-                rows={4}
-                className="control"
-              />
-              <Counter current={values.note.length} max={500} />
-            </Field>
-          </details>
         </section>
 
         {saveError && <p className="field-error" role="alert">{saveError}</p>}
         {busy && <p className="detail-small" role="status">正在處理商品資料或圖片…</p>}
         <div className="group-form__actions">
-          {step !== 'goal' && <button type="button" className="button button--secondary"
+          {step === 'goal' ? <button type="button" className="button button--secondary"
+            onClick={() => navigate('/my-group-buys')}>取消</button> : <button type="button" className="button button--secondary"
             onClick={() => goToStep(step === 'review' ? 'products' : 'goal')}>上一步</button>}
           <button type="submit" className="button" disabled={busy || !online}>{action}</button>
         </div>

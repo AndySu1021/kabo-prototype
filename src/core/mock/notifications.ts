@@ -8,8 +8,8 @@ export type NotifType =
   | 'buyer_left'          // 買家退出（賣家收）
   | 'buyer_removed'       // 被賣家移除（買家收）
   | 'group_reached'       // 拼單已達標（發起人及有效買家收）
-  | 'group_below_threshold' // 低於門檻（發起人及有效買家收）
-  | 'group_ordered'       // 拼單已下單（有效買家收）
+  | 'group_below_threshold' // 低於門檻（發起人收）
+  | 'group_ordered'       // 舊有已下單通知
   | 'chat_message'
   | 'group_closed'        // 拼單已截止（買家/賣家收）
   | 'group_completed'     // 拼單已完成（買家收）

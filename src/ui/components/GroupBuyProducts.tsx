@@ -88,9 +88,10 @@ export function ProductPicker({ groupBuy, focusedProductId, initialSelection = [
   const selected = (groupBuy.products ?? [])
     .filter((product) => Object.hasOwn(quantities, product.id))
     .map((product) => ({ product, qty: parseQuantity(quantities[product.id]) }))
-  const price = getParticipationPrice(selected, groupBuy)
-  const valid = selected.length > 0 && selected.every(({ qty }) => Number.isSafeInteger(qty)) &&
-    Number.isSafeInteger(Math.round(price.contribution * 100))
+  const price = selected.length > 0 && selected.every(({ qty }) => Number.isSafeInteger(qty))
+    ? getParticipationPrice(selected, groupBuy)
+    : undefined
+  const valid = price !== undefined && Number.isSafeInteger(Math.round(price.contribution * 100))
   const projected = valid && previousContribution === undefined
     ? getGroupProgress(getProjectedGroupAmount(groupBuy.currentAmount, price.contribution), groupBuy.threshold)
     : undefined

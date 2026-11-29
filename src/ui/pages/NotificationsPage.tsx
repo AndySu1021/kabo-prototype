@@ -43,9 +43,11 @@ function NotifRow({ notif, onTap }: { notif: Notification; onTap: () => void }) 
       <span className="notification-row__copy">
         <strong>{notif.title}</strong>
         <span>{notif.body}</span>
+        <span className="notification-row__meta">
+          <time dateTime={notif.createdAt.toISOString()}>{formatTime(notif.createdAt)}</time>
+          {!notif.read && <span className="notification-row__unread">未讀</span>}
+        </span>
       </span>
-      <time dateTime={notif.createdAt.toISOString()}>{formatTime(notif.createdAt)}</time>
-      {!notif.read && <span className="notification-row__unread">未讀</span>}
     </button>
   )
 }
@@ -54,6 +56,8 @@ export default function NotificationsPage() {
   const navigate = useNavigate()
   const currentUser = useGlobalStore((s) => s.currentUser)
   const { notifications, markRead, markAllRead } = useNotificationStore()
+  const [view, setView] = useState<'all' | 'unread'>('all')
+  const filterRef = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const loaderRef = useRef<HTMLDivElement>(null)
@@ -62,9 +66,11 @@ export default function NotificationsPage() {
     .filter((n) => n.targetUserId === currentUser.id)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
 
-  const visible = myNotifs.slice(0, page * PAGE_SIZE)
-  const hasMore = visible.length < myNotifs.length
-  const unreadCount = myNotifs.filter((n) => !n.read).length
+  const unread = myNotifs.filter((n) => !n.read)
+  const filtered = view === 'unread' ? unread : myNotifs
+  const visible = filtered.slice(0, page * PAGE_SIZE)
+  const hasMore = visible.length < filtered.length
+  const unreadCount = unread.length
 
   useEffect(() => {
     const el = loaderRef.current
@@ -82,23 +88,39 @@ export default function NotificationsPage() {
     )
     observer.observe(el)
     return () => { observer.disconnect(); clearTimeout(timer) }
-  }, [hasMore, page])
+  }, [hasMore, page, view])
+
+  function changeView(next: typeof view) {
+    if (next === view) return
+    setLoading(false)
+    setPage(1)
+    setView(next)
+  }
 
   return (
     <div className="workspace-page notifications-page">
       <header className="workspace-heading">
         <h1 className="page-title">通知 {unreadCount > 0 && <span className="count-pill">{unreadCount}</span>}</h1>
-        {unreadCount > 0 && <button className="text-button" onClick={() => markAllRead(currentUser.id)}>全部標為已讀</button>}
+        {unreadCount > 0 && <button className="text-button" onClick={() => {
+          markAllRead(currentUser.id)
+          filterRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
+        }}>全部標為已讀</button>}
       </header>
+      {currentUser.isLoggedIn && <div className="segmented notification-filters" role="group" aria-label="通知篩選" ref={filterRef}>
+        <button type="button" aria-pressed={view === 'all'} onClick={() => changeView('all')}>全部通知</button>
+        <button type="button" aria-pressed={view === 'unread'} onClick={() => changeView('unread')}>未讀</button>
+      </div>}
       {!currentUser.isLoggedIn ? (
         <EmptyState icon="bell" title="請先登入" description="登入後即可查看你的通知。"><Link className="button" to="/login" state={{ returnTo: '/notifications' }}>前往登入</Link></EmptyState>
+      ) : view === 'unread' && unreadCount === 0 ? (
+        <EmptyState icon="bell" title="沒有未讀通知" description="全部通知已讀。" />
       ) : myNotifs.length === 0 ? (
         <EmptyState icon="bell" title="目前沒有任何通知" />
       ) : (
         <div className="workspace-panel notification-list">
           {visible.map((notif) => <NotifRow key={notif.id} notif={notif} onTap={() => { markRead(notif.id); navigate(notif.linkTo) }} />)}
           <div ref={loaderRef} className="notification-list__footer" role="status">
-            {loading ? <LoadingState /> : !hasMore && '已顯示全部'}
+            {hasMore && loading ? <LoadingState /> : !hasMore && '已顯示全部'}
           </div>
         </div>
       )}

@@ -49,7 +49,7 @@ async function checkJoinGuidance(browser, screenshots) {
       assert.equal(await trial.getByText('滿額禮 · H2H 聯名小卡包（1 包）', { exact: true }).count(), 0)
       assert.match(await trial.innerText(), /還差 NT\$559[\s\S]*NT\$740 \/ NT\$1,299[\s\S]*2 人參與/)
       await trial.getByRole('link', { name: '2aN × H2H 小卡拼單（試用）' }).click()
-      await summary.getByText('活動滿額禮歸發起人', { exact: true }).waitFor()
+      await page.getByText('活動滿額禮歸發起人', { exact: true }).waitFor()
       await page.waitForFunction(() => [...document.images].some((image) =>
         image.src.includes('photocard-pack') && image.naturalWidth > 0))
       await capture('trial-guest')
@@ -67,7 +67,7 @@ async function checkJoinGuidance(browser, screenshots) {
       await page.getByLabel('密碼', { exact: true }).fill('Demo1234')
       await button('登入').click()
       await page.waitForURL(/gb002$/)
-      const resumed = page.getByRole('dialog', { name: '確認參與拼單' })
+      const resumed = page.getByRole('dialog', { name: '確認加入拼單' })
       await resumed.getByText('NT$2,160', { exact: true }).waitFor()
       assert.equal(await record.count(), 0)
       await page.keyboard.press('Escape')
@@ -214,20 +214,16 @@ async function checkSupportFlows(browser) {
 
       await login('test')
       await go('notifications')
-      const below = page.locator('.notification-row[data-type="group_below_threshold"]')
       const ordered = page.locator('.notification-row[data-type="group_ordered"]')
-      assert.equal(await below.getAttribute('data-unread'), 'true')
       assert.equal(await ordered.getAttribute('data-unread'), 'true')
       assert.deepEqual(await page.locator('.notification-row').evaluateAll((rows) => rows.map((row) => row.dataset.type)),
-        ['group_below_threshold', 'group_ordered'])
+        ['group_ordered'])
       await capture('notifications')
-      await below.click()
-      await page.waitForURL(/group-buy\/gb004$/)
+      await go('group-buy/gb004')
       await page.locator('.detail-eyebrow').getByText('已截止', { exact: true }).waitFor()
       assert.equal(await button('退出拼單').count(), 0)
       assert.equal(await button('修改品項').count(), 0)
       await go('notifications')
-      assert.equal(await below.getAttribute('data-unread'), 'false')
       await ordered.focus()
       await page.keyboard.press('Enter')
       await page.waitForURL(/group-buy\/gb006$/)
@@ -237,7 +233,7 @@ async function checkSupportFlows(browser) {
 
       await go('my-group-buys')
       await button('我參與的').click()
-      await page.getByText('4 / 5', { exact: true }).waitFor()
+      await page.getByText('已使用 4 / 5 筆', { exact: true }).waitFor()
       const myCard = page.getByRole('article').filter({ has: link('2aN × H2H 小卡拼單（試用）') })
       await myCard.getByText('已選 1 件', { exact: true }).waitFor()
       await myCard.getByText('預計商品款 NT$380', { exact: true }).waitFor()
@@ -270,7 +266,7 @@ async function checkSupportFlows(browser) {
 
       await login('seller')
       await go('my-group-buys')
-      await page.getByText('1 / 3', { exact: true }).waitFor()
+      await page.getByText('已使用 1 / 3 筆', { exact: true }).waitFor()
       await page.getByText('有效參與 2 人', { exact: true }).waitFor()
       await link('管理拼單').click()
       await page.waitForFunction(() => document.activeElement.id === 'management')
@@ -280,9 +276,8 @@ async function checkSupportFlows(browser) {
         await page.locator('#group-deadline').fill('2099-01-10T18:00')
         await button('下一步').click()
         await button('下一步').click()
-        await page.getByText('補充說明（選填）', { exact: true }).click()
         assert.match(await page.locator('#group-note').inputValue(), /湊蝦皮商城/)
-        await button('發布拼單').click()
+        await button('確認發布').click()
         await page.getByRole('heading', { name: '複製驗收拼單', exact: true }).waitFor()
         await go('group-buy/gb001')
         await page.locator('.detail-eyebrow').getByText('進行中', { exact: true }).waitFor()
@@ -327,7 +322,7 @@ async function checkSupportFlows(browser) {
       assert.equal(await page.getByRole('region', { name: '發起人管理' }).count(), 0)
       await go('group-buy/gb002?product=pvc-set')
       await button('加入拼單').click()
-      const review = page.getByRole('dialog', { name: '確認參與拼單' })
+      const review = page.getByRole('dialog', { name: '確認加入拼單' })
       await review.waitFor()
       await page.evaluate(async () => {
         const { useGroupBuyStore } = await import('/kabo-prototype/src/core/store/groupBuyStore.ts')
@@ -391,7 +386,7 @@ async function checkSupportFlows(browser) {
       await login('test')
       await go('notifications')
       assert.deepEqual(await page.locator('.notification-row').evaluateAll((rows) => rows.map((row) => row.dataset.type)),
-        ['group_below_threshold', 'group_ordered'])
+        ['group_ordered'])
       console.log(size + ' support: profiles, private role actions, notifications and read state, chat summary and read-only, settlement reminders')
     } finally {
       await context.close()
@@ -513,7 +508,7 @@ async function main() {
     await label('密碼').fill('Demo1234')
     await button('登入').click()
     await page.waitForURL(/gb002\?product=pvc-set$/)
-    await dialog().getByRole('heading', { name: '確認參與拼單' }).waitFor()
+    await dialog().getByRole('heading', { name: '確認加入拼單' }).waitFor()
     await capture('mobile-participation')
     assert.match(await dialog().innerText(), /NT\$1,530/)
     assert.match(await dialog().innerText(), /NT\$1,700/)
@@ -568,7 +563,6 @@ async function main() {
     await (await unloading).dismiss()
     assert.equal(await page.locator('#group-title').inputValue(), 'KABO 驗收拼單')
     await button('官方周邊').click()
-    await page.locator('#group-goal').fill('無')
     await label('滿額門檻（NT$）').fill('100')
     await button('下一步').click()
     const product = page.getByRole('group', { name: '商品 1', exact: true })
@@ -577,13 +571,13 @@ async function main() {
     assert.equal(await product.locator('input[type=text]').inputValue(), '測試超長商品名稱'.repeat(5))
     await product.getByLabel('原價（NT$）').fill('10')
     assert.equal(await product.locator('input[type=number]').inputValue(), '10')
-    await page.getByRole('radio', { name: '每件固定折抵' }).check()
+    await label('優惠方式').selectOption('amount')
     await label('折抵金額（NT$）').fill('10')
     await button('下一步').click()
     await page.getByText('每件商品折後單價至少須為 NT$1。').waitFor()
     await label('折抵金額（NT$）').fill('5')
     await button('下一步').click()
-    await button('發布拼單').dblclick()
+    await button('確認發布').dblclick()
     await page.getByRole('heading', { name: 'KABO 驗收拼單' }).waitFor()
     const created = page.url()
     assert.equal(await page.getByRole('link', { name: '編輯拼單' }).count(), 0)
@@ -614,9 +608,9 @@ async function main() {
     assert.match(await management.getByRole('textbox').inputValue(), /× 1.+單件原價 NT\$10.*小計 NT\$10/)
 
     await go('my-group-buys')
-    await page.getByText('1 / 3', { exact: true }).waitFor()
+    await page.getByText('已使用 1 / 3 筆', { exact: true }).waitFor()
     await button('我參與的').click()
-    await page.getByText('1 / 5', { exact: true }).waitFor()
+    await page.getByText('已使用 1 / 5 筆', { exact: true }).waitFor()
     await page.goto(created)
     await button('截止拼單').click()
     await button('確定截止').click()
@@ -625,9 +619,9 @@ async function main() {
     await button('確定已下單').click()
     assert.equal(await button('重新開啟').count(), 0)
     await go('my-group-buys')
-    await page.getByText('0 / 3', { exact: true }).waitFor()
+    await page.getByText('已使用 0 / 3 筆', { exact: true }).waitFor()
     await button('我參與的').click()
-    await page.getByText('0 / 5', { exact: true }).waitFor()
+    await page.getByText('已使用 0 / 5 筆', { exact: true }).waitFor()
     console.log('form errors, dirty navigation, fixed offer, self-purchase and order quota release')
 
     await go('')
@@ -667,7 +661,7 @@ async function main() {
     await button('確定截止').click()
     await button('移除 陳小花').click()
     await button('確定移除').click()
-    assert.equal(await button('重新開啟').count(), 0)
+    await button('重新開啟').waitFor()
     await button('標記已下單').waitFor()
     await login('test')
     await go('notifications')
@@ -678,7 +672,7 @@ async function main() {
     assert.equal(await composer.count(), 0)
     await go('notifications')
     await button('全部標為已讀').click()
-    assert.equal(await page.getByText('未讀', { exact: true }).count(), 0)
+    assert.equal(await page.locator('.notification-row__unread').count(), 0)
     console.log('published conditions locked, close, remove and notifications')
 
     await login('seller')
@@ -701,12 +695,12 @@ async function main() {
     }, futureDate)
     await page.locator('#group-deadline').fill(localDeadline)
     await button('下一步').click()
-    await page.getByRole('heading', { name: '2／3 加入可選商品' }).waitFor()
+    await page.getByRole('heading', { name: '商品與優惠' }).waitFor()
     const firstCopy = page.getByRole('group', { name: '商品 1', exact: true })
     assert.equal(await firstCopy.getByLabel('商品名稱').inputValue(), '水光唇釉｜玫瑰奶茶')
     assert.ok(await firstCopy.getByLabel('商品名稱').getAttribute('id').then((id) => !id.includes('lip-tint')))
     await button('下一步').click()
-    await button('發布拼單').click()
+    await button('確認發布').click()
     await page.waitForURL(/#\/group-buy\/[a-f0-9-]{36}$/)
     const copiedUrl = page.url()
     await page.getByText('共 0 人參與', { exact: true }).waitFor()
@@ -752,7 +746,7 @@ async function main() {
     for (let index = 1; index <= 6; index++) await label('驗證碼第 ' + index + ' 位').fill(String(index))
     await button('驗證').click()
     assert.equal(await qty.inputValue(), '1')
-    await dialog().getByRole('heading', { name: '確認參與拼單' }).waitFor()
+    await dialog().getByRole('heading', { name: '確認加入拼單' }).waitFor()
     await page.keyboard.press('Escape')
     assert.equal(await page.getByRole('heading', { name: '我的選購紀錄' }).count(), 0)
     console.log('signup, Email OTP, phone collision, phone OTP and join intent')
@@ -823,27 +817,27 @@ async function main() {
       run.expired = !store.joinGroupBuy('expired', 'u003', buyer.name, qty(1))
       setRole('seller')
       run.orderedRelease = store.updateStatus('quota0', '已下單') &&
-        !store.updateStatus('quota0', '已下單') && recipients('quota0', 'group_ordered') === 'u003'
+        !store.updateStatus('quota0', '已下單') && events('quota0', 'group_ordered').length === 0
       setRole('buyer-unjoined')
       run.joinOnce = store.joinGroupBuy('join', 'u003', buyer.name, qty(2)) &&
         !store.joinGroupBuy('join', 'u003', buyer.name, qty(2)) &&
-        events('join', 'buyer_joined').length === 1 && group('join').currentAmount === 170 &&
+        events('join', 'buyer_joined').length === 0 && group('join').currentAmount === 170 &&
         recipients('join', 'group_reached') === 'u001,u003'
       setRole('buyer-joined')
       run.reached = !store.joinGroupBuy('join', 'u002', '測試對象', qty(1))
       setRole('buyer-unjoined')
       run.canEditWhenFull = store.updateBuyerItems('join', 'u003', qty(1)) &&
         store.updateBuyerItems('join', 'u003', qty(1)) &&
-        events('join', 'buyer_items_updated').length === 1 && group('join').currentAmount === 85 &&
-        recipients('join', 'group_below_threshold') === 'u001,u003'
+        events('join', 'buyer_items_updated').length === 0 && group('join').currentAmount === 85 &&
+        recipients('join', 'group_below_threshold') === 'u001'
       setRole('buyer-joined')
       run.unlock = store.joinGroupBuy('join', 'u002', '測試對象', qty(1)) &&
         recipients('join', 'group_reached') === 'u001,u001,u002,u003,u003'
       run.canLeaveWhenFull = store.leaveGroupBuy('join', 'u002') &&
         !store.leaveGroupBuy('join', 'u002') &&
         !store.joinGroupBuy('join', 'u002', '測試對象', qty(1)) &&
-        events('join', 'buyer_left').length === 1 && reason('join__u002').includes('已退出') &&
-        recipients('join', 'group_below_threshold') === 'u001,u001,u003,u003'
+        events('join', 'buyer_left').length === 0 && reason('join__u002').includes('已退出') &&
+        recipients('join', 'group_below_threshold') === 'u001,u001'
       run.canJoinCancellationFixture = store.joinGroupBuy('cancel', 'u002', '測試對象', qty(1))
       setRole('seller')
       run.selfPurchase = store.joinGroupBuy('stress', 'u001', '測試發起人', [{ productId: 'long', qty: 1 }]) &&
@@ -870,7 +864,7 @@ async function main() {
     console.log('Demo store: quotas, expiry, duplicate actions, full-group edit/exit, threshold crossings and final states')
     await go('search?q=' + encodeURIComponent('驗收超長商品名'))
     const stressCard = page.locator('.product-search-card').filter({ hasText: '驗收超長商品名' })
-    await stressCard.getByText('NT$1,234,567,890,123.45', { exact: true }).waitFor()
+    await stressCard.getByText('NT$1,234,567,890,123', { exact: true }).waitFor()
     assert.equal(await page.locator('main').evaluate((element) => element.scrollWidth <= element.clientWidth), true)
 
     assert.deepEqual(errors, [])

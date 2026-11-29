@@ -36,7 +36,7 @@ function discountedCents(originalPrice: number, { discountType, discountValue }:
   return Number((2n * amount + scale) / (2n * scale))
 }
 
-function lineDiscountedCents(originalPrice: number, qty: number, discount: GroupBuyDiscount) {
+export function lineDiscountedCents(originalPrice: number, qty: number, discount: GroupBuyDiscount) {
   const { discountType, discountValue } = discount
   const totalCents = BigInt(priceToCents(originalPrice)) * BigInt(qty)
   const { numerator, denominator } = decimalRatio(discountValue)
@@ -49,8 +49,8 @@ function lineDiscountedCents(originalPrice: number, qty: number, discount: Group
     const roundedNtd = (fractionalCents + scale * 50n) / (scale * 100n)
     return Number(roundedNtd * 100n)
   }
-  // Fixed integer-NTD deduction per unit (denominator === 1n enforced by validateGroupDiscount)
-  return Number(totalCents - numerator * 100n * BigInt(qty))
+  const payableCents = totalCents * denominator - numerator * 100n * BigInt(qty)
+  return Number(((payableCents + denominator * 50n) / (denominator * 100n)) * 100n)
 }
 
 export function validateGroupDiscount(discount: GroupBuyDiscount, products: Pick<GroupBuyProduct, 'originalPrice'>[]) {
@@ -66,8 +66,8 @@ export function validateGroupDiscount(discount: GroupBuyDiscount, products: Pick
   }
 }
 
-export function getProductOffer(product: GroupBuyProduct, discount: GroupBuyDiscount) {
-  const unitPrice = discountedCents(product.originalPrice, discount) / 100
+export function getProductOffer(product: Pick<GroupBuyProduct, 'originalPrice'>, discount: GroupBuyDiscount) {
+  const unitPrice = lineDiscountedCents(product.originalPrice, 1, discount) / 100
   return { label: '折後估價', value: formatProductPrice(unitPrice), unitPrice }
 }
 

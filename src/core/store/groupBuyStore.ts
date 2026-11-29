@@ -9,7 +9,7 @@ import { useNotificationStore } from './notificationStore'
 
 export interface CreateGroupBuyInput {
   title: string
-  description: string
+  description?: string
   merchantName?: string
   products?: GroupBuyProduct[]
   category: GroupBuyCategory[]
@@ -54,19 +54,22 @@ function notify(type: NotifType, title: string, body: string, group: GroupBuy, t
   useNotificationStore.getState().addNotification({ type, title, body, linkTo: `/group-buy/${group.id}`, targetUserId })
 }
 
-function notifyThreshold(previous: GroupBuy, updated: GroupBuy) {
+function notifyThreshold(previous: GroupBuy, updated: GroupBuy, sellerUpdate?: string) {
   const wasReached = previous.currentAmount >= previous.threshold
   const isReached = updated.currentAmount >= updated.threshold
-  if (wasReached === isReached) return
+  if (wasReached === isReached) return false
 
   if (isReached) {
     const recipients = new Set([updated.sellerId, ...updated.buyers.map(({ userId }) => userId)])
     const body = `「${updated.title}」已達到 ${formatProductPrice(updated.threshold)} 的滿額門檻。`
-    for (const userId of recipients) notify('group_reached', '拼單已達標！', body, updated, userId)
+    for (const userId of recipients) {
+      notify('group_reached', '拼單已達標！', userId === updated.sellerId && sellerUpdate ? sellerUpdate + body : body, updated, userId)
+    }
   } else {
     const body = `「${updated.title}」已低於 ${formatProductPrice(updated.threshold)} 的滿額門檻。`
-    notify('group_below_threshold', '拼單低於滿額門檻', body, updated, updated.sellerId)
+    notify('group_below_threshold', '拼單低於滿額門檻', sellerUpdate ? sellerUpdate + body : body, updated, updated.sellerId)
   }
+  return true
 }
 
 interface GroupBuyStore {
@@ -102,7 +105,7 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
     const events: Record<GroupBuyStatus, NotifType | undefined> = {
       進行中: undefined,
       已截止: 'group_closed',
-      已下單: 'group_ordered',
+      已下單: undefined,
       已完成: 'group_completed',
       已取消: 'group_cancelled',
     }
@@ -122,9 +125,10 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
     const updated = recordChange(group, group.buyers.filter((entry) => entry.userId !== userId), -buyer.confirmedAmount)
     save({ ...updated, exitedUserIds: [...group.exitedUserIds, userId] })
     if (userId !== group.sellerId) useChatStore.getState().endParticipation(id, buyer, removed ? 'removed' : 'left')
+    const sellerUpdate = !removed && userId !== group.sellerId ? `${buyer.name} 已退出「${group.title}」。` : undefined
+    const crossedThreshold = notifyThreshold(group, updated, sellerUpdate)
     if (removed) notify('buyer_removed', '你被移出拼單', `你已被移出「${group.title}」。`, group, userId)
-    else if (userId !== group.sellerId) notify('buyer_left', '買家退出拼單', `${buyer.name} 已退出「${group.title}」。`, group, group.sellerId)
-    notifyThreshold(group, updated)
+    else if (sellerUpdate && !crossedThreshold) notify('buyer_left', '買家退出拼單', sellerUpdate, group, group.sellerId)
     return true
   }
 
@@ -194,9 +198,11 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
           groupBuyId: id, groupBuyTitle: group.title, groupBuyStatus: group.status,
           sellerId: group.sellerId, sellerName: group.sellerName, buyerId: userId, buyerName: name,
         })
-        notify('buyer_joined', '新買家加入你的拼單', `${name} 加入了「${group.title}」。`, group, group.sellerId)
       }
-      notifyThreshold(group, updated)
+      const sellerUpdate = userId !== group.sellerId ? `${name} 加入了「${group.title}」。` : undefined
+      if (!notifyThreshold(group, updated, sellerUpdate) && sellerUpdate) {
+        notify('buyer_joined', '新買家加入你的拼單', sellerUpdate, group, group.sellerId)
+      }
       return true
     },
 
@@ -211,8 +217,10 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
       const updated = recordChange(group, group.buyers.map((entry) => entry.userId === userId ? { ...entry, ...details } : entry), details.confirmedAmount - buyer.confirmedAmount)
       if (!Number.isSafeInteger(Math.round(updated.currentAmount * 100))) return false
       save(updated)
-      if (userId !== group.sellerId) notify('buyer_items_updated', '買家修改了品項', `${buyer.name} 修改了「${group.title}」的選購品項。`, group, group.sellerId)
-      notifyThreshold(group, updated)
+      const sellerUpdate = userId !== group.sellerId ? `${buyer.name} 修改了「${group.title}」的選購品項。` : undefined
+      if (!notifyThreshold(group, updated, sellerUpdate) && sellerUpdate) {
+        notify('buyer_items_updated', '買家修改了品項', sellerUpdate, group, group.sellerId)
+      }
       return true
     },
 

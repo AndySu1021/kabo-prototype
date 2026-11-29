@@ -192,6 +192,7 @@ function ChatRoom({ room, userId, userName, isSeller, draft, onDraft, onBack }: 
 
       {/* Messages */}
       <div ref={messagesRef} role="log" aria-label="聊天訊息" style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {readOnlyReason && room.messages.length === 0 && <p className="chat-empty">尚無歷史訊息</p>}
         {room.messages.map((msg) => {
           const isMine = msg.senderId === userId
           return (
@@ -260,7 +261,7 @@ function ChatRoom({ room, userId, userName, isSeller, draft, onDraft, onBack }: 
                 flexShrink: 0, fontSize: 16,
               }}
             >
-              <span className="chat-send-icon"><Icon name="arrowRight" /></span>
+              <span className="chat-send-icon"><Icon name="send" /></span>
             </button>
           </div>
         </div>
