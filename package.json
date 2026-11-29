@@ -1,0 +1,38 @@
+{
+  "name": "kabo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "rg --files --no-ignore -0 src -g '*.ts' -g '*.tsx' | xargs -0 oxlint --no-ignore",
+    "preview": "vite preview",
+    "deploy": "npm run build && gh-pages -d dist",
+    "predev": "npm run tokens:check",
+    "prebuild": "npm run tokens:check",
+    "tokens:check": "node scripts/design-tokens.mjs --check",
+    "tokens:sync": "node scripts/design-tokens.mjs",
+    "test": "node --test scripts/pricing.test.mjs",
+    "test:browser": "node scripts/browser-check.cjs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "autoprefixer": "^10.7.0",
+    "gh-pages": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "postcss": "^8.5.33",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}
