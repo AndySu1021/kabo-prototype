@@ -38,21 +38,45 @@ function AppShell() {
   }, [pathname])
   const groupBuys = useGroupBuyStore((state) => state.groupBuys)
   useEffect(() => {
-    const closeExpired = useGroupBuyStore.getState().closeExpired
-    const deadline = Math.min(...groupBuys.filter((group) => group.status === '進行中').map((group) => group.deadline.getTime()))
-    if (!Number.isFinite(deadline)) return
-    let timer: number
-    function schedule() {
-      timer = window.setTimeout(() => {
-        if (Date.now() < deadline) schedule()
+    const { closeExpired, checkDeadlineReminders } = useGroupBuyStore.getState()
+    const activeDeadlines = groupBuys
+      .filter((group) => group.status === '進行中')
+      .map((group) => group.deadline.getTime())
+    if (!activeDeadlines.length) return
+
+    const nextDeadline = Math.min(...activeDeadlines)
+    const REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000
+    const nextReminderAt = Math.min(...activeDeadlines.map((t) => t - REMINDER_WINDOW_MS))
+
+    const timers: number[] = []
+
+    function scheduleExpiry() {
+      const delay = Math.min(Math.max(0, nextDeadline - Date.now()), 2_147_483_647)
+      timers.push(window.setTimeout(() => {
+        if (Date.now() < nextDeadline) scheduleExpiry()
         else closeExpired()
-      }, Math.min(Math.max(0, deadline - Date.now()), 2_147_483_647))
+      }, delay))
     }
-    schedule()
-    window.addEventListener('focus', closeExpired)
+
+    function scheduleReminder() {
+      const delay = Math.min(Math.max(0, nextReminderAt - Date.now()), 2_147_483_647)
+      timers.push(window.setTimeout(() => {
+        checkDeadlineReminders()
+      }, delay))
+    }
+
+    scheduleExpiry()
+    if (nextReminderAt > Date.now()) scheduleReminder()
+    else checkDeadlineReminders()
+
+    function onFocus() {
+      closeExpired()
+      checkDeadlineReminders()
+    }
+    window.addEventListener('focus', onFocus)
     return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener('focus', closeExpired)
+      timers.forEach((t) => window.clearTimeout(t))
+      window.removeEventListener('focus', onFocus)
     }
   }, [groupBuys])
   const isAuth = AUTH_ROUTES.some((r) => pathname.startsWith(r))

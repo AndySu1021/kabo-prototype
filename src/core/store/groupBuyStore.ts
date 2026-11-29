@@ -3,6 +3,7 @@ import { type BuyerEntry, type GroupBuy, type GroupBuyCategory, type GroupBuyPro
 import type { NotifType } from '../mock/notifications'
 import { BUYER_LIMIT, SELLER_LIMIT, countsTowardLimit, isGroupOpen, validateGroupInput, validateReopenDeadline } from '../utils/groupBuyRules'
 import { formatProductPrice, productSubtotal } from '../utils/productPrice'
+import { formatDeadline } from '../utils/time'
 import { useChatStore } from './chatStore'
 import { useGlobalStore } from './globalStore'
 import { useNotificationStore } from './notificationStore'
@@ -74,10 +75,13 @@ function notifyThreshold(previous: GroupBuy, updated: GroupBuy, sellerUpdate?: s
 
 interface GroupBuyStore {
   groupBuys: GroupBuy[]
+  /** Set of "groupId:userId" keys that have already received a deadline reminder. */
+  deadlineReminderSent: Set<string>
   createGroupBuy: (input: CreateGroupBuyInput, sellerId: string, sellerName: string) => GroupBuy | null
   updateStatus: (id: string, status: GroupBuyStatus, options?: { cancelReason?: string }) => boolean
   reopenGroupBuy: (id: string, newDeadline: Date) => boolean
   closeExpired: () => void
+  checkDeadlineReminders: (now?: number) => void
   joinGroupBuy: (id: string, userId: string, name: string, items: ProductSelection[]) => boolean
   updateBuyerItems: (id: string, userId: string, items: ProductSelection[]) => boolean
   leaveGroupBuy: (id: string, userId: string) => boolean
@@ -91,6 +95,8 @@ const statusTransitions: Record<GroupBuyStatus, GroupBuyStatus[]> = {
   已完成: [],
   已取消: [],
 }
+
+const REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000
 
 export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
   function save(group: GroupBuy) {
@@ -134,6 +140,33 @@ export const useGroupBuyStore = create<GroupBuyStore>((set, get) => {
 
   return {
     groupBuys: MOCK_GROUP_BUYS,
+    deadlineReminderSent: new Set<string>(),
+
+    checkDeadlineReminders: (now = Date.now()) => {
+      const { groupBuys, deadlineReminderSent } = get()
+      const newSent = new Set(deadlineReminderSent)
+      let changed = false
+      for (const group of groupBuys) {
+        if (group.status !== '進行中') continue
+        const remaining = group.deadline.getTime() - now
+        if (remaining <= 0 || remaining > REMINDER_WINDOW_MS) continue
+        const recipients = new Set([group.sellerId, ...group.buyers.map(({ userId }) => userId)])
+        const deadlineStr = formatDeadline(group.deadline)
+        for (const userId of recipients) {
+          const key = `${group.id}:${userId}`
+          if (newSent.has(key)) continue
+          const isSeller = userId === group.sellerId
+          const body = isSeller
+            ? `你發起的「${group.title}」將於 ${deadlineStr} 截止。請在截止前確認目前的拼單進度。`
+            : `你參與的「${group.title}」將於 ${deadlineStr} 截止。如需修改品項或退出，請在截止前處理。`
+          notify('deadline_reminder', '拼單即將截止', body, group, userId)
+          newSent.add(key)
+          changed = true
+        }
+      }
+      if (changed) set({ deadlineReminderSent: newSent })
+    },
+
     createGroupBuy: (input, sellerId, sellerName) => {
       const { groupBuys } = get()
       if (!canAct(sellerId, true) || !validateGroupInput(input) ||

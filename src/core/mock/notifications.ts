@@ -3,18 +3,19 @@ import { CLOSED_GROUP_TITLE, ORDERED_GROUP_TITLE, TRIAL_MAKEUP_GROUP_TITLE } fro
 const EXO_GROUP_TITLE = 'EXO 小卡補包｜店家缺貨'
 
 export type NotifType =
-  | 'buyer_joined'        // 新買家加入（賣家收）
-  | 'buyer_items_updated' // 買家修改品項（賣家收）
-  | 'buyer_left'          // 買家退出（賣家收）
-  | 'buyer_removed'       // 被賣家移除（買家收）
-  | 'group_reached'       // 拼單已達標（發起人及有效買家收）
+  | 'buyer_joined'          // 新買家加入（賣家收）
+  | 'buyer_items_updated'   // 買家修改品項（賣家收）
+  | 'buyer_left'            // 買家退出（賣家收）
+  | 'buyer_removed'         // 被賣家移除（買家收）
+  | 'group_reached'         // 拼單已達標（發起人及有效買家收）
   | 'group_below_threshold' // 低於門檻（發起人收）
-  | 'group_ordered'       // 舊有已下單通知
+  | 'group_ordered'         // 舊有已下單通知
   | 'chat_message'
-  | 'group_closed'        // 拼單已截止（買家/賣家收）
-  | 'group_completed'     // 拼單已完成（買家收）
-  | 'group_cancelled'     // 拼單已取消（買家收）
-  | 'group_reopened'      // 拼單重新開啟（有效買家收）
+  | 'group_closed'          // 拼單已截止（買家/賣家收）
+  | 'group_completed'       // 拼單已完成（買家收）
+  | 'group_cancelled'       // 拼單已取消（買家收）
+  | 'group_reopened'        // 拼單重新開啟（有效買家收）
+  | 'deadline_reminder'     // 截止前 24 小時提醒（發起人及有效買家收）
 
 export interface Notification {
   id: string

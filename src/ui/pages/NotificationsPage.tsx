@@ -34,6 +34,7 @@ const notificationIcons: Record<NotifType, IconName> = {
   group_completed: 'check',
   group_cancelled: 'close',
   group_reopened: 'clock',
+  deadline_reminder: 'clock',
 }
 
 function NotifRow({ notif, onTap }: { notif: Notification; onTap: () => void }) {
