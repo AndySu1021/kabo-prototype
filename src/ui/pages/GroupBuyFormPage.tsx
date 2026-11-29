@@ -440,7 +440,7 @@ function GroupBuyForm({ copyId }: { copyId: string | null }) {
     navigate(`/group-buy/${idToOpen}`, { replace: true })
   }
 
-  if (!currentUser.isLoggedIn) return <Navigate to="/login" state={{ returnTo: location.pathname + location.search }} replace />
+  if (!currentUser.isLoggedIn) return <Navigate to="/login" state={{ returnTo: location.pathname + location.search, intent: 'create' }} replace />
 
   if (copyId !== null && !source) {
     return <div className="workspace-page">

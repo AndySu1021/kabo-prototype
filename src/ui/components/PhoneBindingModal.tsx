@@ -50,6 +50,7 @@ export default function PhoneBindingModal({ onClose, onSuccess }: Props) {
     e.preventDefault()
     if (!navigator.onLine) return
     if (digits.join('').length < 6) { setOtpError('請輸入完整 6 位數驗證碼'); return }
+    if (digits.join('') !== '123456') { setOtpError('驗證碼不正確，請再試一次。'); return }
     const normalized = phone.replace(/\s/g, '')
     if (isPhoneUsed(normalized)) { setOtpError('此號碼已被其他帳號綁定，請重新輸入。'); return }
     setPhoneVerified(normalized)
@@ -92,7 +93,7 @@ export default function PhoneBindingModal({ onClose, onSuccess }: Props) {
           <p style={{ fontSize: 14, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>
             驗證碼已傳送至 <strong style={{ color: 'var(--kabo-color-text-primary)' }}>{phone}</strong>
           </p>
-          <p style={{ fontSize: 11, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>（此為 prototype：輸入任意 6 位數即可通過）</p>
+          <p style={{ fontSize: 11, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>（此為 prototype：示範驗證碼為 123456）</p>
           <div className="otp-grid" role="group" aria-label="手機驗證碼" aria-describedby={otpError ? 'binding-otp-error' : undefined}>
             {digits.map((d, i) => (
               <input

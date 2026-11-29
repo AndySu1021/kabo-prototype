@@ -60,10 +60,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const user = useGlobalStore.getState().currentUser
     const body = text.trim()
     if (!room || !navigator.onLine || !user.isLoggedIn || user.id !== senderId || !body || body.length > 1000 ||
-        (room.sellerId !== senderId && room.buyerId !== senderId) || getReadOnlyReason(room)) return false
+        (room.sellerId !== senderId && room.buyerId !== senderId)) return false
 
     const message: ChatMessage = {
-      id: crypto.randomUUID(), senderId, senderName, text: body, createdAt: new Date(), read: false,
+      id: crypto.randomUUID(), senderId, senderName, text: body, createdAt: new Date(),
     }
     const isSeller = room.sellerId === senderId
     const updated = {
@@ -89,7 +89,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         if (r.id !== roomId) return r
         return {
           ...r,
-          messages: r.messages.map((m) => m.senderId === (side === 'seller' ? r.buyerId : r.sellerId) ? { ...m, read: true } : m),
           unreadBySeller: side === 'seller' ? 0 : r.unreadBySeller,
           unreadByBuyer: side === 'buyer' ? 0 : r.unreadByBuyer,
         }
@@ -97,10 +96,3 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }))
   },
 }))
-
-export function getReadOnlyReason(room: ChatRoom) {
-  if (room.participationEnded === 'left') return '買家已退出拼單，聊天室僅供閱覽。'
-  if (room.participationEnded === 'removed') return '買家已被移出拼單，聊天室僅供閱覽。'
-  if (room.groupBuyStatus === '已完成') return '拼單已完成，聊天室僅供閱覽。'
-  if (room.groupBuyStatus === '已取消') return '拼單已取消，聊天室僅供閱覽。'
-}

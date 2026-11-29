@@ -38,11 +38,11 @@ const statusActions = {
   },
   '已完成': {
     title: '標記完成？', label: '確定完成',
-    message: '完成後聊天室將轉為唯讀，拼單無法再取消。',
+    message: '完成後拼單無法再取消。',
   },
   '已取消': {
     title: '取消拼單？', label: '確定取消',
-    message: '取消後將通知買家，聊天室轉為唯讀，拼單無法恢復。',
+    message: '取消後將通知買家，拼單無法恢復。',
   },
 } satisfies Record<Exclude<Status, '進行中'>, { title: string; label: string; message: string }>
 
@@ -196,7 +196,7 @@ function SellerActions({ group, onToast }: { group: GroupBuy; onToast: (message:
         {error && <p id="status-error" className="field-error" role="alert">{error}</p>}
       </Dialog>}
       {removal && <Dialog title={`移除 ${removal.name}？`}
-        message={`移除後會扣除買家的原價貢獻，聊天室轉為唯讀，買家無法重新加入。${settlementReminder}`}
+        message={`移除後會扣除買家的原價貢獻，買家無法重新加入。${settlementReminder}`}
         confirmLabel="確定移除" cancelLabel="返回" danger onConfirm={confirm} onCancel={closeDialog}>
         {error && <p className="field-error" role="alert">{error}</p>}
       </Dialog>}
@@ -243,7 +243,7 @@ function BuyerActions({ group, userId, isOpen, onToast, onOpenSource }: {
           initialSelection={buyer.items.flatMap((item) => item.productId ? [{ productId: item.productId, qty: item.qty }] : [])}
           onCancel={() => setEditing(false)} onSave={save} />}
         {confirmLeave && <Dialog title="確定退出拼單？" confirmLabel="確定退出" cancelLabel="返回" danger
-          message={`退出後會扣除你的原價貢獻，你將無法重新加入。${hasRoom ? '聊天室轉為唯讀。' : ''}${settlementReminder}`}
+          message={`退出後會扣除你的原價貢獻，你將無法重新加入。${settlementReminder}`}
           onCancel={() => setConfirmLeave(false)} onConfirm={() => {
             if (leaveGroupBuy(group.id, userId)) { setConfirmLeave(false); onToast('已退出拼單') }
             else setError('目前無法退出，請確認連線及拼單狀態。')
@@ -256,7 +256,7 @@ function BuyerActions({ group, userId, isOpen, onToast, onOpenSource }: {
 
   if (group.exitedUserIds.includes(userId)) return <div className="detail-management">
     <p>你的參與已結束，無法重新加入此拼單。</p>
-    {hasRoom && <Link className="button button--secondary" to={chatHref(group.id, userId)}>查看聊天紀錄</Link>}
+    {hasRoom && <Link className="button button--secondary" to={chatHref(group.id, userId)}>開啟聊天室</Link>}
   </div>
   return null
 }
@@ -306,7 +306,7 @@ function GroupBuyDetail({ id }: { id?: string }) {
   if (!isOpen) joinUnavailable = '目前未開放加入拼單。'
   else if (!g?.products?.length) joinUnavailable = '此拼單沒有公開商品清單。'
   else if (g.currentAmount >= g.threshold) joinUnavailable = '此拼單已滿額，暫停接受新買家。'
-  else if (hasRequestedJoin && quotaFull) joinUnavailable = '你的參與名額已用完。請前往我的拼單查看。'
+  else if (hasRequestedJoin && quotaFull) joinUnavailable = '你的參與名額已用完。'
 
   const [draft] = useState(() => readJoinDraft(id))
   const canResume = requestedResume && prospectiveBuyer && !joinUnavailable && !!draft?.length
@@ -372,7 +372,14 @@ function GroupBuyDetail({ id }: { id?: string }) {
   function requestJoin(selection: ProductSelection[]) {
     setDraftError('')
     setHasRequestedJoin(true)
-    if (quotaFull) return
+    if (quotaFull) {
+      try {
+        sessionStorage.setItem(`kabo:join:${id}`, JSON.stringify(selection))
+      } catch {
+        // Storage unavailable; selection will not persist across navigation.
+      }
+      return
+    }
     if (!currentUser.isLoggedIn) {
       try {
         sessionStorage.setItem(`kabo:join:${id}`, JSON.stringify(selection))
@@ -382,7 +389,7 @@ function GroupBuyDetail({ id }: { id?: string }) {
       }
       const joinTarget = new URLSearchParams(searchParams)
       joinTarget.set('join', '1')
-      navigate('/login', { state: { returnTo: location.pathname + '?' + joinTarget } })
+      navigate('/login', { state: { returnTo: location.pathname + '?' + joinTarget, intent: 'join' } })
     } else if (!currentUser.phoneVerified) {
       setShowPhoneModal(true)
     } else {
@@ -440,11 +447,21 @@ function GroupBuyDetail({ id }: { id?: string }) {
             <section ref={productSection} className="detail-catalog" aria-label="可購買商品">
               {!chooseProductsInline && (cover || demoCover) && <div className="detail-cover"><CatalogMedia src={cover} demo={demoCover} /></div>}
               {draftError && <p className="field-error" role="alert">{draftError}</p>}
-              {chooseProductsInline ? <ProductPicker key={focusedProductId} groupBuy={g} focusedProductId={focusedProductId}
-                initialSelection={draft ?? (focusedProductId && !quotaFull ? [{ productId: focusedProductId, qty: 1 }] : [])}
-                unavailableReason={joinUnavailable} onOpenSource={openSource} onDraft={() => setKeepPicker(true)}
-                onSave={confirmJoin} joinReview={{ active: reviewing, onRequest: requestJoin, onClose: () => setReviewing(false) }} />
-                : <><h2>可購買商品</h2><ProductList groupBuy={g} focusedProductId={focusedProductId} onOpenSource={openSource} /></>}
+              {chooseProductsInline ? <>
+                <ProductPicker key={focusedProductId} groupBuy={g} focusedProductId={focusedProductId}
+                  initialSelection={draft ?? (focusedProductId && !quotaFull ? [{ productId: focusedProductId, qty: 1 }] : [])}
+                  unavailableReason={joinUnavailable} onOpenSource={openSource} onDraft={() => setKeepPicker(true)}
+                  onSave={confirmJoin} joinReview={{ active: reviewing, onRequest: requestJoin, onClose: () => setReviewing(false) }} />
+                {hasRequestedJoin && quotaFull && (
+                  <Link
+                    className="text-button"
+                    to={`/my-group-buys?tab=buying&back=${encodeURIComponent(location.pathname)}`}
+                    style={{ fontSize: 13, marginTop: 4 }}
+                  >
+                    查看我參與的拼單
+                  </Link>
+                )}
+              </> : <><h2>可購買商品</h2><ProductList groupBuy={g} focusedProductId={focusedProductId} onOpenSource={openSource} /></>}
             </section>
           )}
           {g.gift && <section className="detail-gift" aria-labelledby="buyer-gift-title">
@@ -464,7 +481,18 @@ function GroupBuyDetail({ id }: { id?: string }) {
             <time dateTime={g.deadline.toISOString()}><Icon name="clock" size={16} />截止 {formatDeadline(g.deadline)}</time>
           </div>
           {prospectiveBuyer && joinUnavailable && !chooseProductsInline && (
-            <p className="detail-small">{joinUnavailable}</p>
+            <>
+              <p className="detail-small">{joinUnavailable}{hasRequestedJoin && quotaFull ? ' 進行中及已截止的有效參與會占用名額。' : ''}</p>
+              {hasRequestedJoin && quotaFull && (
+                <Link
+                  className="text-button"
+                  to={`/my-group-buys?tab=buying&back=${encodeURIComponent(location.pathname)}`}
+                  style={{ fontSize: 13 }}
+                >
+                  查看我參與的拼單
+                </Link>
+              )}
+            </>
           )}
           {g.status === '已下單' && <p className="detail-small">{orderedStatusNote}</p>}
         </aside>

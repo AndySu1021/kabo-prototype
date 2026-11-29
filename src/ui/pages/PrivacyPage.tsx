@@ -24,7 +24,7 @@ export default function PrivacyPage() {
 
         <section>
           <h2 style={{ fontSize: 15, fontWeight: 700, color: 'var(--kabo-color-text-primary)', margin: '0 0 8px' }}>3. 聊天訊息保留</h2>
-          <p style={{ fontSize: 14, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>聊天紀錄用於拼單溝通及查閱往來，目前沒有固定的自動刪除期限。參與結束後，雙方仍可閱覽紀錄。你可依本政策的聯絡方式提出刪除、停止處理或停止利用的個資請求。</p>
+          <p style={{ fontSize: 14, color: 'var(--kabo-color-text-secondary)', margin: 0 }}>聊天紀錄用於拼單溝通及查閱往來，訊息自傳送起約保留 12 個月，由平台人工清理。參與結束後，雙方仍可在既有聊天室傳訊及查看保留中的訊息。你可依本政策的聯絡方式提出刪除、停止處理或停止利用的個資請求。</p>
         </section>
 
         <section>

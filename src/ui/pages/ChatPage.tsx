@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getReadOnlyReason, useChatStore } from '../../core/store/chatStore'
+import { useChatStore } from '../../core/store/chatStore'
 import { useGroupBuyStore } from '../../core/store/groupBuyStore'
 import { useGlobalStore } from '../../core/store/globalStore'
 import type { ChatRoom } from '../../core/mock/chat'
@@ -127,7 +127,6 @@ function ChatRoom({ room, userId, userName, isSeller, draft, onDraft, onBack }: 
   const { sendMessage, markRead } = useChatStore()
   const input = draft.text
   const messagesRef = useRef<HTMLDivElement>(null)
-  const readOnlyReason = getReadOnlyReason(room)
   const titleRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => { titleRef.current?.focus() }, [])
@@ -192,7 +191,7 @@ function ChatRoom({ room, userId, userName, isSeller, draft, onDraft, onBack }: 
 
       {/* Messages */}
       <div ref={messagesRef} role="log" aria-label="聊天訊息" style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {readOnlyReason && room.messages.length === 0 && <p className="chat-empty">尚無歷史訊息</p>}
+        {room.messages.length === 0 && <p className="chat-empty">尚無歷史訊息</p>}
         {room.messages.map((msg) => {
           const isMine = msg.senderId === userId
           return (
@@ -221,51 +220,44 @@ function ChatRoom({ room, userId, userName, isSeller, draft, onDraft, onBack }: 
         })}
       </div>
 
-      {/* Ended banner or input */}
-      {readOnlyReason ? (
-        <div style={{ padding: '12px 16px', background: 'var(--kabo-color-bg-canvas)', borderTop: '1px solid var(--kabo-color-border-subtle)', textAlign: 'center', flexShrink: 0 }}>
-          <p style={{ fontSize: 13, color: 'var(--kabo-color-text-muted)', margin: 0 }}>{readOnlyReason}</p>
+      <div style={{ padding: '10px 12px', borderTop: '1px solid var(--kabo-color-border-subtle)', background: 'var(--kabo-color-bg-surface)', flexShrink: 0 }}>
+        {draft.failed && <div className="chat-send-error">
+          <p className="field-error" role="alert">傳送失敗，已保留訊息。</p>
+          <button className="button button--secondary" type="button" onClick={handleSend}>重試</button>
+        </div>}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <textarea
+            value={input}
+            onChange={(event) => onDraft({ text: event.target.value, failed: false })}
+            onKeyDown={handleKey}
+            placeholder="輸入訊息…"
+            aria-label="輸入訊息"
+            className="control chat-composer"
+            maxLength={1000}
+            rows={1}
+            style={{
+              flex: 1, borderRadius: 20, border: '1px solid var(--kabo-color-border-subtle)',
+              padding: '9px 14px', fontSize: 14, background: 'var(--kabo-color-bg-canvas)',
+              outline: 'none', resize: 'none', lineHeight: 1.5,
+              maxHeight: 100, overflowY: 'auto',
+            }}
+          />
+          <button
+            onClick={handleSend}
+            aria-label="傳送訊息"
+            disabled={!input.trim()}
+            style={{
+              width: 44, height: 44, borderRadius: '50%',
+              background: input.trim() ? 'var(--kabo-color-brand-primary)' : 'var(--kabo-color-border-subtle)',
+              border: 'none', cursor: input.trim() ? 'pointer' : 'default',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              flexShrink: 0, fontSize: 16,
+            }}
+          >
+            <span className="chat-send-icon"><Icon name="send" /></span>
+          </button>
         </div>
-      ) : (
-        <div style={{ padding: '10px 12px', borderTop: '1px solid var(--kabo-color-border-subtle)', background: 'var(--kabo-color-bg-surface)', flexShrink: 0 }}>
-          {draft.failed && <div className="chat-send-error">
-            <p className="field-error" role="alert">傳送失敗，已保留訊息。</p>
-            <button className="button button--secondary" type="button" onClick={handleSend}>重試</button>
-          </div>}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-            <textarea
-              value={input}
-              onChange={(event) => onDraft({ text: event.target.value, failed: false })}
-              onKeyDown={handleKey}
-              placeholder="輸入訊息…"
-              aria-label="輸入訊息"
-              className="control chat-composer"
-              maxLength={1000}
-              rows={1}
-              style={{
-                flex: 1, borderRadius: 20, border: '1px solid var(--kabo-color-border-subtle)',
-                padding: '9px 14px', fontSize: 14, background: 'var(--kabo-color-bg-canvas)',
-                outline: 'none', resize: 'none', lineHeight: 1.5,
-                maxHeight: 100, overflowY: 'auto',
-              }}
-            />
-            <button
-              onClick={handleSend}
-              aria-label="傳送訊息"
-              disabled={!input.trim()}
-              style={{
-                width: 44, height: 44, borderRadius: '50%',
-                background: input.trim() ? 'var(--kabo-color-brand-primary)' : 'var(--kabo-color-border-subtle)',
-                border: 'none', cursor: input.trim() ? 'pointer' : 'default',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                flexShrink: 0, fontSize: 16,
-              }}
-            >
-              <span className="chat-send-icon"><Icon name="send" /></span>
-            </button>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   )
 }

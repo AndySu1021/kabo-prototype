@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useGroupBuyStore } from '../../core/store/groupBuyStore'
 import { useChatStore } from '../../core/store/chatStore'
 import { useGlobalStore } from '../../core/store/globalStore'
@@ -19,7 +19,10 @@ export default function MyGroupBuysPage() {
   const currentUser = useGlobalStore((s) => s.currentUser)
   const groupBuys = useGroupBuyStore((s) => s.groupBuys)
   const rooms = useChatStore((s) => s.rooms)
-  const [tab, setTab] = useState<Tab>('selling')
+  const [searchParams] = useSearchParams()
+  const initialTab: Tab = searchParams.get('tab') === 'buying' ? 'buying' : 'selling'
+  const [tab, setTab] = useState<Tab>(initialTab)
+  const backTo = searchParams.get('back')
 
   if (!currentUser.isLoggedIn) {
     return (
@@ -45,6 +48,15 @@ export default function MyGroupBuysPage() {
         <h1 className="page-title">我的拼單</h1>
         <Link className="button" to="/create-group-buy"><Icon name="plus" size={18} />建立拼單</Link>
       </header>
+      {backTo && (
+        <Link
+          className="text-button"
+          to={backTo}
+          style={{ alignSelf: 'flex-start', fontSize: 13, padding: '4px 0' }}
+        >
+          ← 返回原拼單
+        </Link>
+      )}
       <div className="segmented" role="group" aria-label="我的拼單類型">
         {tabs.map(({ id, label }) => (
           <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
